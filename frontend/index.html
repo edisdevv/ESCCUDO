@@ -1,106 +1,265 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>ESCCUDO · Detecta y censura datos sensibles</title>
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <title>ESCCUDO - Protege lo que compartes</title>
+    <link rel="stylesheet" href="styles.css?v=17" />
   </head>
   <body>
+    <div class="app-bg"></div>
     <header class="topbar">
-      <div class="brand"><span class="logo">◈</span> ESCCUDO</div>
-      <div class="tag">100% local · tus datos no salen de tu equipo</div>
+      <div class="brand">
+        <span class="logo" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M12 2l7 3v5c0 5.25-3.5 8.5-7 10-3.5-1.5-7-4.75-7-10V5l7-3z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6"/><path d="M9 12l2 2 4-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <span class="brand-name">ESCCUDO</span>
+      </div>
+      <div class="topbar-right">
+        <span class="pill-local"><span class="dot"></span>100% local</span>
+      </div>
     </header>
 
     <main>
       <section class="hero">
-        <h1>Censura tus datos sensibles antes de compartir</h1>
-        <p>
-          Sube una imagen, un PDF o pega un texto. Detectamos RUT, correos, teléfonos,
-          tarjetas, IPs, nombres y direcciones, te explicamos por qué son sensibles y te
-          devolvemos el documento con esa información oculta.
+        <p class="eyebrow">Proteccion antes de compartir</p>
+        <h1>Censura lo sensible. <span class="accent">Manten el control.</span></h1>
+        <p class="lead">
+          Escanea imagenes, PDFs o conversaciones y oculta datos personales y contenido inapropiado.
+          Todo se procesa en tu equipo: nada sale de tu dispositivo.
         </p>
+        <div class="hero-feats">
+          <span class="feat"><span class="feat-dot feat-dot-blue"></span>Datos personales</span>
+          <span class="feat"><span class="feat-dot feat-dot-amber"></span>Contenido inapropiado</span>
+          <span class="feat"><span class="feat-dot feat-dot-green"></span>Compatible para movil</span>
+        </div>
       </section>
 
-      <section class="card">
-        <div class="tabs">
-          <button class="tab active" data-mode="file">Subir archivo</button>
-          <button class="tab" data-mode="text">Pegar texto</button>
+      <section class="card scan-card">
+        <div id="censorOptions">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">1. Elige que revisar</h2>
+              <p class="card-sub">Marca los tipos de informacion que quieres detectar y censurar.</p>
+            </div>
+            <div class="bulk">
+              <button type="button" id="optsAll" class="link">Marcar Todo</button>
+              <button type="button" id="optsNone" class="link">Limpiar</button>
+            </div>
+          </div>
+
+          <div class="options-list" id="optionsGrid">
+            <label class="opt"><input type="checkbox" data-opt="name" checked /><span class="opt-label">Nombres de personas</span></label>
+            <label class="opt"><input type="checkbox" data-opt="rut" checked /><span class="opt-label">RUT</span></label>
+            <label class="opt"><input type="checkbox" data-opt="email" checked /><span class="opt-label">Correos electronicos</span></label>
+            <label class="opt"><input type="checkbox" data-opt="phone" checked /><span class="opt-label">Telefonos</span></label>
+            <label class="opt"><input type="checkbox" data-opt="card" checked /><span class="opt-label">Tarjetas bancarias</span></label>
+            <label class="opt"><input type="checkbox" data-opt="address" checked /><span class="opt-label">Direcciones</span></label>
+            <label class="opt"><input type="checkbox" data-opt="ip" checked /><span class="opt-label">Direcciones IP</span></label>
+            <label class="opt"><input type="checkbox" data-opt="secret" checked /><span class="opt-label">Claves y contrasenas</span></label>
+            <label class="opt"><input type="checkbox" data-opt="inappropriate_text" checked /><span class="opt-label">Palabras inapropiadas</span></label>
+            <label class="opt"><input type="checkbox" data-opt="inappropriate_image" checked /><span class="opt-label">Imagenes inapropiadas</span></label>
+          </div>
+
+          <div class="divider"></div>
+        </div>
+
+        <div class="card-head">
+          <div>
+            <h2 class="card-title" id="step2Title">2. Sube o pega el contenido</h2>
+            <p class="card-sub" id="step2Sub">Imagen, PDF o texto de una conversacion.</p>
+          </div>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab active" data-mode="file" role="tab" aria-selected="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3 3 3-3"/></svg>
+            Archivo
+          </button>
+          <button class="tab" data-mode="text" role="tab" aria-selected="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+            Texto / conversacion
+          </button>
+          <button class="tab" data-mode="phishing" role="tab" aria-selected="false">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V6l7-3z"/><path d="M12 8v4l2 2"/></svg>
+            Correo / Phishing
+          </button>
         </div>
 
         <div class="panel" id="panel-file">
           <label id="dropzone" class="dropzone">
             <input type="file" id="fileInput" accept="image/*,.pdf" hidden />
             <div class="dz-inner">
-              <div class="dz-icon">⬆</div>
-              <div><strong>Arrastra</strong> una imagen o PDF aquí, o haz clic para elegir.</div>
-              <div class="hint">PNG, JPG, WEBP, GIF, PDF · hasta <span id="maxmb">25</span> MB</div>
+              <div class="dz-icon">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12M8 8l4-4 4 4"/></svg>
+              </div>
+              <div class="dz-title"><strong>Arrastra</strong> una imagen o PDF aqui</div>
+              <div class="dz-sub">o toca para seleccionar un archivo</div>
+              <div class="hint">PNG, JPG, WEBP, GIF, PDF - max. <span id="maxmb">25</span> MB</div>
             </div>
           </label>
           <div id="fileInfo" class="file-info hidden"></div>
         </div>
 
         <div class="panel hidden" id="panel-text">
-          <textarea
-            id="textInput"
-            placeholder="Pega aquí el texto que quieres revisar...&#10;&#10;Ej: Mi RUT es 12.345.678-5 y mi correo es juan@example.com"
-          ></textarea>
+          <label id="dropzoneText" class="dropzone dropzone-compact">
+            <input type="file" id="fileInputText" accept="image/*" hidden />
+            <div class="dz-inner dz-inner-compact">
+              <div class="dz-icon dz-icon-sm">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12M8 8l4-4 4 4"/></svg>
+              </div>
+              <div>
+                <div class="dz-title"><strong>Sube una foto</strong> del chat o conversacion</div>
+                <div class="dz-sub">PNG, JPG, WEBP - o escribe/pega el texto abajo</div>
+              </div>
+            </div>
+          </label>
+          <div id="fileInfoText" class="file-info hidden"></div>
+          <div class="textarea-wrap" style="margin-top:14px;">
+            <textarea
+              id="textInput"
+              placeholder="O pega aqui un mensaje o conversacion...&#10;&#10;Ej: Hola, soy Juan Perez. Mi RUT es 12.345.678-5, clave: hola123, escribeme a juan@example.com"
+            ></textarea>
+            <div class="textarea-meta"><span id="charCount">0</span> caracteres</div>
+          </div>
+        </div>
+
+        <div class="panel hidden" id="panel-phishing">
+          <label id="dropzonePhish" class="dropzone">
+            <input type="file" id="fileInputPhish" accept="image/*,.pdf" hidden />
+            <div class="dz-inner">
+              <div class="dz-icon dz-icon-warn">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l7 3v5c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V6l7-3z"/><path d="M12 8v4M12 15h.01"/></svg>
+              </div>
+              <div class="dz-title"><strong>Sube una captura</strong> del correo o un documento</div>
+              <div class="dz-sub">Detectamos se?ales de phishing y revisamos el archivo por indicadores de riesgo</div>
+              <div class="hint">PNG, JPG, WEBP, PDF - max. <span id="maxmb2">25</span> MB</div>
+            </div>
+          </label>
+          <div id="fileInfoPhish" class="file-info hidden"></div>
+          <div class="textarea-wrap" style="margin-top:14px;">
+            <textarea id="textInputPhish" class="textarea-sm" placeholder="O pega aqui el texto del correo (asunto, remitente, mensaje, enlaces)..."></textarea>
+          </div>
         </div>
 
         <div class="actions">
-          <button id="scanBtn" class="btn primary">Escanear</button>
-          <span id="status" class="status"></span>
+          <button id="scanBtn" class="btn primary">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <span id="scanBtnLabel">Revisar contenido</span>
+          </button>
+          <span id="status" class="status" aria-live="polite"></span>
         </div>
       </section>
 
       <section id="results" class="results hidden">
         <div class="results-head">
-          <h2>Resultados</h2>
+          <div>
+            <p class="eyebrow">Analisis completado</p>
+            <h2>Resultados</h2>
+          </div>
           <div id="stats" class="stats"></div>
         </div>
 
+        <div id="noticeBanner" class="notice hidden"></div>
+
         <div id="emptyMsg" class="empty hidden">
-          No se detectaron datos sensibles en este contenido. 🎉
+          <div class="empty-icon">OK</div>
+          <div>
+            <div class="empty-title">No se detectaron problemas</div>
+            <div class="empty-sub">No encontramos coincidencias con las categorias seleccionadas.</div>
+          </div>
         </div>
 
         <div id="resultsBody">
           <div class="results-grid">
-            <div class="preview-col">
+            <div class="preview-col card">
+              <div class="col-head">
+                <h3>Vista previa</h3>
+                <span class="muted" id="previewHint">Toca un recuadro para activar/desactivar</span>
+              </div>
               <div id="previewWrap" class="preview"></div>
               <div id="textPreview" class="text-preview hidden"></div>
             </div>
 
-            <div class="findings-col">
-              <div class="findings-head">
-                <span class="muted">Marca los datos que quieres ocultar</span>
+            <div class="findings-col card">
+              <div class="col-head findings-head">
+                <div>
+                  <h3>Hallazgos</h3>
+                  <span class="muted">Selecciona lo que quieres ocultar</span>
+                </div>
                 <div class="bulk">
                   <button id="selectAll" class="link">Todos</button>
                   <button id="selectNone" class="link">Ninguno</button>
                 </div>
               </div>
+
+              <div class="filter-row">
+                <button class="filter-chip active" data-filter="all">Todos</button>
+                <button class="filter-chip" data-filter="sensitive">Datos personales</button>
+                <button class="filter-chip" data-filter="moderation">Contenido inapropiado</button>
+              </div>
+
               <ul id="findingsList" class="findings"></ul>
             </div>
           </div>
 
-          <div class="redact-bar">
-            <label class="style-pick">
-              Estilo de censura
-              <select id="styleSelect">
-                <option value="black">Bloque negro (recomendado)</option>
-                <option value="pixelate">Pixelado</option>
-              </select>
-            </label>
-            <button id="downloadBtn" class="btn primary">Descargar versión censurada</button>
+          <div class="redact-bar card">
+            <div class="redact-left">
+              <label class="style-pick">
+                <span>Estilo de censura</span>
+                <select id="styleSelect">
+                  <option value="black">Bloque negro</option>
+                  <option value="pixelate">Pixelado</option>
+                </select>
+              </label>
+              <div class="sel-count"><span id="selCount">0</span> seleccionados</div>
+            </div>
+            <button id="downloadBtn" class="btn primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 11l5 5 5-5M5 19h14"/></svg>
+              <span>Descargar censurado</span>
+            </button>
           </div>
         </div>
       </section>
 
+      <section id="phishResults" class="results hidden">
+        <div class="results-head">
+          <div>
+            <p class="eyebrow">Analisis de seguridad</p>
+            <h2>Resultado</h2>
+          </div>
+        </div>
+        <div id="phishVerdict" class="verdict-card card"></div>
+        <div class="phish-grid">
+          <div class="card">
+            <div class="col-head"><h3>Indicadores detectados</h3><span class="muted">Se?ales que justifican el resultado</span></div>
+            <ul id="phishIndicators" class="indicator-list"></ul>
+          </div>
+          <div class="card">
+            <div class="col-head"><h3>Recomendaciones</h3><span class="muted">Que hacer ahora</span></div>
+            <ul id="phishTips" class="tips-list"></ul>
+            <div id="phishUrlsWrap" class="urls-wrap hidden">
+              <div class="col-head"><h3>Enlaces encontrados</h3></div>
+              <ul id="phishUrls" class="url-list"></ul>
+            </div>
+          </div>
+        </div>
+        <div id="phishFileRisk" class="card hidden" style="margin-top:16px;">
+          <div class="col-head"><h3>Analisis del archivo</h3><span class="muted">Indicadores heur?sticos locales (no reemplaza antivirus)</span></div>
+          <div id="phishFileRiskBody" class="file-risk-body"></div>
+        </div>
+        <div id="phishExtracted" class="card hidden" style="margin-top:16px;">
+          <div class="col-head"><h3>Texto extraido (OCR)</h3><span class="muted">Texto detectado en la captura</span></div>
+          <pre id="phishExtractedText" class="text-preview" style="margin:0 18px 18px;"></pre>
+        </div>
+      </section>
+
       <footer class="foot">
-        ESCCUDO procesa todo en tu equipo. Las detecciones se basan en reglas y OCR, así que
-        revísalas antes de compartir: es un asistente, no una garantía absoluta.
+        <p><strong>ESCCUDO</strong> procesa todo en tu equipo. Revisa los hallazgos antes de compartir: es un asistente, no una garantia absoluta.</p>
       </footer>
     </main>
 
-    <script src="app.js"></script>
+    <script src="app.js?v=17"></script>
   </body>
 </html>

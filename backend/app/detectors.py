@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import re
 from dataclasses import dataclass
@@ -75,16 +75,52 @@ TYPE_META = {
             "físicamente, acosarte o planificar delitos como robos."
         ),
     },
+    "inappropriate_sexual": {
+        "label": "Contenido sexual",
+        "severity": "alta",
+        "reason": "Contiene lenguaje o referencia sexual explícita que puede ser inapropiado para compartir en contextos laborales, educativos o públicos.",
+    },
+    "inappropriate_insult": {
+        "label": "Lenguaje ofensivo",
+        "severity": "media",
+        "reason": "Contiene insultos o lenguaje agresivo que puede resultar ofensivo, dañino o inapropiado en una conversación.",
+    },
+    "inappropriate_hate": {
+        "label": "Discurso de odio",
+        "severity": "alta",
+        "reason": "Contiene términos discriminatorios o de odio dirigidos a personas o grupos, lo cual es inapropiado y puede ser dañino.",
+    },
+    "inappropriate_violence": {
+        "label": "Amenaza/violencia",
+        "severity": "alta",
+        "reason": "Contiene amenazas, incitación a la violencia o referencias a daño físico, lo cual es grave e inapropiado.",
+    },
+    "inappropriate_image": {
+        "label": "Imagen inapropiada",
+        "severity": "alta",
+        "reason": "Se detectó posible desnudez o contenido sexual explícito en la imagen. Se recomienda censurarlo antes de compartir.",
+    },
+    "secret": {
+        "label": "Clave/Secreto",
+        "severity": "alta",
+        "reason": "Contiene una posible contraseña, clave o token. Exponer credenciales permite acceso no autorizado a cuentas o sistemas.",
+    },
 }
 
 _PRIORITY = {
     "card": 100,
     "rut": 90,
+    "secret": 95,
     "email": 80,
     "ip": 70,
     "phone": 60,
     "name": 50,
     "address": 40,
+    "inappropriate_violence": 95,
+    "inappropriate_hate": 95,
+    "inappropriate_sexual": 85,
+    "inappropriate_insult": 55,
+    "inappropriate_image": 100,
 }
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
@@ -104,8 +140,13 @@ NAME_LABEL_RE = re.compile(
 TITLE_RE = re.compile(r"(?:Sr\.?|Sra\.?|Srta\.?|Don|Doña)\s+(" + _NAME_FULL + r")")
 STREET_RE = re.compile(
     r"(?i:(?:av\.?|avenida|calle|pasaje|pje\.?|camino|ruta|villa|poblaci[oó]n)\s+"
-    r"[A-Za-zÁÉÍÓÚÑáéíóúñ.]{2,25}(?:\s+[A-Za-zÁÉÍÓÚÑáéíóúñ.]{1,20}){0,4}\s+\d{1,5})"
+    r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{2,25}(?:\s+[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{1,20}){0,4}\s+\d{1,5})"
 )
+
+SECRET_LABEL_RE = re.compile(
+    r"(?i:(?:password|pass|contrase(?:n|ñ)a|clave|token|api[\s_-]?key|secret|secreto|pwd))\s*[:=]\s*([^\s,;]{4,64})"
+)
+SECRET_VALUE_RE = re.compile(r"\b(?:sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z\-_]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b")
 
 
 def _rut_check_digit(body: str) -> str:
@@ -200,7 +241,7 @@ def _detect_phone(text: str) -> list[RawMatch]:
                     continue
             except Exception:
                 continue
-            found.append(RawMatch("phone", text[match.start : match.end].strip(), match.start(), match.end))
+            found.append(RawMatch("phone", text[match.start : match.end].strip(), match.start, match.end))
     except Exception:
         pass
     return found
@@ -221,6 +262,17 @@ def _detect_addresses(text: str) -> list[RawMatch]:
         RawMatch("address", match.group(0).strip(), match.start(), match.end())
         for match in STREET_RE.finditer(text)
     ]
+
+
+def _detect_secrets(text: str) -> list[RawMatch]:
+    found: list[RawMatch] = []
+    for match in SECRET_LABEL_RE.finditer(text):
+        value = match.group(1).strip().strip("\"'`")
+        if value:
+            found.append(RawMatch("secret", value, match.start(1), match.end(1)))
+    for match in SECRET_VALUE_RE.finditer(text):
+        found.append(RawMatch("secret", match.group(0), match.start(), match.end()))
+    return found
 
 
 def _detect_ner(text: str) -> list[RawMatch]:
@@ -258,6 +310,7 @@ def detect(text: str) -> list[RawMatch]:
     matches.extend(_detect_card(text))
     matches.extend(_detect_ip(text))
     matches.extend(_detect_phone(text))
+    matches.extend(_detect_secrets(text))
     matches.extend(_detect_ner(text))
     matches.extend(_detect_names(text))
     matches.extend(_detect_addresses(text))
@@ -269,5 +322,6 @@ def finding_meta(type_: str) -> dict:
 
 
 def mask_for(type_: str) -> str:
-    label = TYPE_META.get(type_, {}).get("label", "DATO")
+    meta = TYPE_META.get(type_, {})
+    label = meta.get("label", "DATO")
     return f"[{label.upper()}]"

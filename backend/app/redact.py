@@ -25,12 +25,15 @@ def _pixelate_region(image: Image.Image, rect: tuple[int, int, int, int]) -> Non
     if region.width < 2 or region.height < 2:
         ImageDraw.Draw(image).rectangle(rect, fill=(0, 0, 0))
         return
-    factor = max(2, min(region.width, region.height) // 8)
-    small = region.resize(
-        (max(1, region.width // factor), max(1, region.height // factor)),
-        Image.Resampling.BILINEAR,
-    )
+    # coarse blocks so text is not readable through pixelation
+    pixel_size = max(12, min(region.width, region.height) // 2, 28)
+    small_w = max(1, region.width // pixel_size)
+    small_h = max(1, region.height // pixel_size)
+    small = region.resize((small_w, small_h), Image.Resampling.BILINEAR)
     pixelated = small.resize(region.size, Image.Resampling.NEAREST)
+    # add a darkening pass to further hide content
+    overlay = Image.new("RGB", region.size, (0, 0, 0))
+    pixelated = Image.blend(pixelated, overlay, 0.45)
     image.paste(pixelated, (x0, y0))
 
 

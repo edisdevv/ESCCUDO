@@ -1,354 +1,299 @@
 (() => {
   "use strict";
 
-  const state = {
-    mode: "file",
-    file: null,
-    scan: null,
-    selected: new Set(),
-  };
-
+  const state = { mode: "file", file: null, textFile: null, phishFile: null, scan: null, selected: new Set(), filter: "all" };
   const $ = (id) => document.getElementById(id);
   const el = {
     tabs: Array.from(document.querySelectorAll(".tab")),
-    panelFile: $("panel-file"),
-    panelText: $("panel-text"),
-    dropzone: $("dropzone"),
-    fileInput: $("fileInput"),
-    fileInfo: $("fileInfo"),
-    textInput: $("textInput"),
-    scanBtn: $("scanBtn"),
-    status: $("status"),
-    results: $("results"),
-    stats: $("stats"),
-    emptyMsg: $("emptyMsg"),
-    resultsBody: $("resultsBody"),
-    previewWrap: $("previewWrap"),
-    textPreview: $("textPreview"),
-    findingsList: $("findingsList"),
-    selectAll: $("selectAll"),
-    selectNone: $("selectNone"),
-    styleSelect: $("styleSelect"),
-    downloadBtn: $("downloadBtn"),
-    maxmb: $("maxmb"),
+    panelFile: $("panel-file"), panelText: $("panel-text"), panelPhishing: $("panel-phishing"), dropzone: $("dropzone"),
+    fileInput: $("fileInput"), fileInfo: $("fileInfo"), textInput: $("textInput"), charCount: $("charCount"),
+    dropzonePhish: $("dropzonePhish"), fileInputPhish: $("fileInputPhish"), fileInfoPhish: $("fileInfoPhish"), textInputPhish: $("textInputPhish"),
+    scanBtn: $("scanBtn"), scanBtnLabel: $("scanBtnLabel"), status: $("status"), results: $("results"), stats: $("stats"),
+    noticeBanner: $("noticeBanner"), emptyMsg: $("emptyMsg"), resultsBody: $("resultsBody"),
+    previewWrap: $("previewWrap"), previewHint: $("previewHint"), textPreview: $("textPreview"),
+    findingsList: $("findingsList"), selectAll: $("selectAll"), selectNone: $("selectNone"),
+    styleSelect: $("styleSelect"), downloadBtn: $("downloadBtn"), maxmb: $("maxmb"), maxmb2: $("maxmb2"), selCount: $("selCount"),
+    filterChips: Array.from(document.querySelectorAll(".filter-chip")),
+    optionInputs: Array.from(document.querySelectorAll("[data-opt]")),
+    optsAll: $("optsAll"), optsNone: $("optsNone"),
+    censorOptions: $("censorOptions"), step2Title: $("step2Title"), step2Sub: $("step2Sub"),
+    phishResults: $("phishResults"), phishVerdict: $("phishVerdict"), phishIndicators: $("phishIndicators"),
+    phishTips: $("phishTips"), phishUrlsWrap: $("phishUrlsWrap"), phishUrls: $("phishUrls"),
+    phishFileRisk: $("phishFileRisk"), phishFileRiskBody: $("phishFileRiskBody"),
+    phishExtracted: $("phishExtracted"), phishExtractedText: $("phishExtractedText"),
   };
 
-  const SEVERITY = {
-    alta: { label: "Alta", cls: "sev-alta" },
-    media: { label: "Media", cls: "sev-media" },
-    baja: { label: "Baja", cls: "sev-baja" },
-  };
+  const SEVERITY = { alta: { label: "Alta", cls: "sev-alta" }, media: { label: "Media", cls: "sev-media" }, baja: { label: "Baja", cls: "sev-baja" } };
+  const esc = (v) => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const setStatus = (msg, kind = "") => { el.status.textContent = msg || ""; el.status.className = "status" + (kind ? " " + kind : ""); };
 
-  const esc = (value) =>
-    String(value)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+  function getOptions() { const o = {}; el.optionInputs.forEach((i) => { o[i.dataset.opt] = !!i.checked; }); return o; }
+  function setAllOptions(v) { el.optionInputs.forEach((i) => { i.checked = v; }); }
 
-  const setStatus = (msg, kind = "") => {
-    el.status.textContent = msg || "";
-    el.status.className = "status" + (kind ? " " + kind : "");
-  };
-
-  // ---- Tabs ----
+  function syncModeUI() {
+    const m = state.mode;
+    el.panelFile.classList.toggle("hidden", m !== "file");
+    el.panelText.classList.toggle("hidden", m !== "text");
+    if (el.panelPhishing) el.panelPhishing.classList.toggle("hidden", m !== "phishing");
+    if (el.censorOptions) el.censorOptions.classList.toggle("hidden", m === "phishing");
+    if (el.step2Title) el.step2Title.textContent = m === "phishing" ? "Sube la captura o pega el correo" : "2. Sube o pega el contenido";
+    if (el.step2Sub) el.step2Sub.textContent = m === "phishing" ? "Captura del correo, PDF o texto del mensaje para analizar si es estafa." : "Imagen, PDF o texto de una conversacion.";
+    if (el.scanBtnLabel) el.scanBtnLabel.textContent = m === "phishing" ? "Analizar seguridad" : "Revisar contenido";
+    el.results.classList.add("hidden");
+    if (el.phishResults) el.phishResults.classList.add("hidden");
+    setStatus("");
+  }
   el.tabs.forEach((tab) => {
     tab.addEventListener("click", () => {
       state.mode = tab.dataset.mode;
-      el.tabs.forEach((t) => t.classList.toggle("active", t === tab));
-      el.panelFile.classList.toggle("hidden", state.mode !== "file");
-      el.panelText.classList.toggle("hidden", state.mode !== "text");
+      el.tabs.forEach((t) => { const active = t === tab; t.classList.toggle("active", active); t.setAttribute("aria-selected", active ? "true" : "false"); });
+      syncModeUI();
     });
   });
 
-  // ---- File handling ----
   const showFile = (file) => {
     state.file = file || null;
-    if (!file) {
-      el.fileInfo.classList.add("hidden");
-      return;
-    }
-    const size = file.size > 1048576
-      ? (file.size / 1048576).toFixed(1) + " MB"
-      : Math.max(1, Math.round(file.size / 1024)) + " KB";
-    el.fileInfo.innerHTML = `<span class="file-name">📄 ${esc(file.name)}</span><span class="muted">${size}</span>`;
+    if (!file) { el.fileInfo.classList.add("hidden"); el.fileInfo.innerHTML = ""; return; }
+    const size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(file.size / 1024)) + " KB";
+    const kind = (file.type || "").startsWith("image/") ? "Imagen" : "Documento";
+    el.fileInfo.innerHTML = '<div class="file-meta"><span class="file-badge">' + esc(kind) + '</span><span class="file-name">' + esc(file.name) + '</span></div><div class="file-right"><span class="muted">' + size + '</span><button type="button" class="file-remove" id="fileRemove" aria-label="Quitar archivo">X</button></div>';
     el.fileInfo.classList.remove("hidden");
+    const rm = $("fileRemove"); if (rm) rm.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); el.fileInput.value = ""; showFile(null); });
   };
 
   el.fileInput.addEventListener("change", (e) => showFile(e.target.files[0]));
+  ["dragover", "dragenter"].forEach((evt) => el.dropzone.addEventListener(evt, (e) => { e.preventDefault(); el.dropzone.classList.add("drag"); }));
+  ["dragleave", "dragend"].forEach((evt) => el.dropzone.addEventListener(evt, () => el.dropzone.classList.remove("drag")));
+  el.dropzone.addEventListener("drop", (e) => { e.preventDefault(); el.dropzone.classList.remove("drag"); if (e.dataTransfer.files && e.dataTransfer.files[0]) { el.fileInput.files = e.dataTransfer.files; showFile(e.dataTransfer.files[0]); } });
 
-  ["dragover", "dragenter"].forEach((evt) =>
-    el.dropzone.addEventListener(evt, (e) => {
-      e.preventDefault();
-      el.dropzone.classList.add("drag");
-    })
-  );
-  ["dragleave", "dragend"].forEach((evt) =>
-    el.dropzone.addEventListener(evt, () => el.dropzone.classList.remove("drag"))
-  );
-  el.dropzone.addEventListener("drop", (e) => {
-    e.preventDefault();
-    el.dropzone.classList.remove("drag");
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      el.fileInput.files = e.dataTransfer.files;
-      showFile(e.dataTransfer.files[0]);
-    }
-  });
+  const showPhishFile = (file) => {
+    state.phishFile = file || null;
+    if (!file) { el.fileInfoPhish.classList.add("hidden"); el.fileInfoPhish.innerHTML = ""; return; }
+    const size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(file.size / 1024)) + " KB";
+    const kind = (file.type || "").startsWith("image/") ? "Imagen" : "Documento";
+    el.fileInfoPhish.innerHTML = '<div class="file-meta"><span class="file-badge">' + esc(kind) + '</span><span class="file-name">' + esc(file.name) + '</span></div><div class="file-right"><span class="muted">' + size + '</span><button type="button" class="file-remove" id="fileRemovePhish" aria-label="Quitar archivo">X</button></div>';
+    el.fileInfoPhish.classList.remove("hidden");
+    const rm = $("fileRemovePhish"); if (rm) rm.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); el.fileInputPhish.value = ""; showPhishFile(null); });
+  };
+  if (el.fileInputPhish) {
+    el.fileInputPhish.addEventListener("change", (e) => showPhishFile(e.target.files[0]));
+    ["dragover","dragenter"].forEach((evt) => el.dropzonePhish.addEventListener(evt, (e) => { e.preventDefault(); el.dropzonePhish.classList.add("drag"); }));
+    ["dragleave","dragend"].forEach((evt) => el.dropzonePhish.addEventListener(evt, () => el.dropzonePhish.classList.remove("drag")));
+    el.dropzonePhish.addEventListener("drop", (e) => { e.preventDefault(); el.dropzonePhish.classList.remove("drag"); if (e.dataTransfer.files && e.dataTransfer.files[0]) { el.fileInputPhish.files = e.dataTransfer.files; showPhishFile(e.dataTransfer.files[0]); } });
+  }
 
-  // ---- Scan ----
+  const showTextFile = (file) => {
+    state.textFile = file || null;
+    if (!file) { el.fileInfoText.classList.add("hidden"); el.fileInfoText.innerHTML = ""; return; }
+    const size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(file.size / 1024)) + " KB";
+    el.fileInfoText.innerHTML = '<div class="file-meta"><span class="file-badge">Imagen</span><span class="file-name">' + esc(file.name) + '</span></div><div class="file-right"><span class="muted">' + size + '</span><button type="button" class="file-remove" id="fileRemoveText" aria-label="Quitar archivo">X</button></div>';
+    el.fileInfoText.classList.remove("hidden");
+    const rm = fileRemoveText; if (rm) rm.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); el.fileInputText.value = ""; showTextFile(null); });
+  };
+  if (el.fileInputText) {
+    el.fileInputText.addEventListener("change", (e) => showTextFile(e.target.files[0]));
+    ["dragover","dragenter"].forEach((evt) => el.dropzoneText.addEventListener(evt, (e) => { e.preventDefault(); el.dropzoneText.classList.add("drag"); }));
+    ["dragleave","dragend"].forEach((evt) => el.dropzoneText.addEventListener(evt, () => el.dropzoneText.classList.remove("drag")));
+    el.dropzoneText.addEventListener("drop", (e) => { e.preventDefault(); el.dropzoneText.classList.remove("drag"); if (e.dataTransfer.files && e.dataTransfer.files[0]) { el.fileInputText.files = e.dataTransfer.files; showTextFile(e.dataTransfer.files[0]); } });
+  }
+
+  el.textInput.addEventListener("input", () => { el.charCount.textContent = String(el.textInput.value.length); });
+  if (el.optsAll) el.optsAll.addEventListener("click", () => setAllOptions(true));
+  if (el.optsNone) el.optsNone.addEventListener("click", () => setAllOptions(false));
+
   el.scanBtn.addEventListener("click", async () => {
-    let body;
+    if (state.mode === "phishing") { await runPhishing(); return; }
+    const opts = getOptions();
+    if (!Object.values(opts).some(Boolean)) { setStatus("Elige al menos un tipo de dato para revisar.", "err"); return; }
+    const body = new FormData();
+    body.append("options", JSON.stringify(opts));
     if (state.mode === "file") {
-      if (!state.file) {
-        setStatus("Elige una imagen o PDF primero.", "err");
-        return;
-      }
-      body = new FormData();
+      if (!state.file) { setStatus("Elige una imagen o PDF primero.", "err"); return; }
       body.append("file", state.file);
     } else {
       const text = el.textInput.value;
-      if (!text.trim()) {
-        setStatus("Pega un texto para escanear.", "err");
-        return;
-      }
-      body = new FormData();
-      body.append("text", text);
+      if (state.textFile) body.append("file", state.textFile);
+      if (text.trim()) body.append("text", text);
+      if (!state.textFile && !text.trim()) { setStatus("Sube una foto del chat o pega un texto para escanear.", "err"); return; }
     }
-
     el.scanBtn.disabled = true;
-    setStatus("Escaneando… (el OCR puede tardar unos segundos)", "busy");
+    setStatus("Escaneando... esto puede tardar unos segundos.", "busy");
     try {
       const res = await fetch("/api/scan", { method: "POST", body });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Error al escanear.");
-      state.scan = data;
-      renderResults();
-      setStatus("");
-    } catch (err) {
-      setStatus(err.message || "Error al escanear.", "err");
-    } finally {
-      el.scanBtn.disabled = false;
-    }
+      state.scan = data; state.filter = "all"; state.selected = new Set((data.findings || []).map(function(f){ return f.id; })); renderResults(); setStatus("");
+      el.results.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) { setStatus(err.message || "Error al escanear.", "err"); }
+    finally { el.scanBtn.disabled = false; }
   });
 
-  // ---- Rendering ----
-  function renderResults() {
-    const scan = state.scan;
-    el.results.classList.remove("hidden");
-
-    const byType = {};
-    scan.findings.forEach((f) => {
-      byType[f.type] = (byType[f.type] || 0) + 1;
-    });
-    const total = scan.findings.length;
-    el.stats.innerHTML = total
-      ? Object.entries(byType)
-          .map(([type, count]) => `<span class="chip">${esc(labelFor(type))} · ${count}</span>`)
-          .join("")
-      : "";
-
-    if (total === 0) {
-      el.emptyMsg.classList.remove("hidden");
-      el.resultsBody.classList.add("hidden");
-      return;
-    }
-    el.emptyMsg.classList.add("hidden");
-    el.resultsBody.classList.remove("hidden");
-
-    state.selected = new Set(scan.findings.map((f) => f.id));
-
-    renderPreview();
-    renderFindings();
-    updateSelectionUI();
-  }
-
-  function labelFor(type) {
-    const map = {
-      rut: "RUT",
-      email: "Correo",
-      phone: "Teléfono",
-      card: "Tarjeta",
-      ip: "IP",
-      name: "Nombre",
-      address: "Dirección",
-    };
-    return map[type] || type;
-  }
-
-  function renderPreview() {
-    const scan = state.scan;
-    el.previewWrap.innerHTML = "";
-    if (scan.kind === "text") {
-      el.previewWrap.classList.add("hidden");
-      el.textPreview.classList.remove("hidden");
-      return;
-    }
-    el.textPreview.classList.add("hidden");
-    el.previewWrap.classList.remove("hidden");
-
-    scan.pages.forEach((page) => {
-      const wrap = document.createElement("div");
-      wrap.className = "page-wrap";
-      const img = document.createElement("img");
-      img.loading = "lazy";
-      img.src = `/api/doc/${scan.document_id}/page/${page.index}`;
-      img.alt = `Página ${page.index + 1}`;
-      wrap.appendChild(img);
-
-      scan.findings
-        .filter((f) => f.page === page.index && f.bbox)
-        .forEach((f) => {
-          const box = document.createElement("div");
-          box.className = "rbox " + (SEVERITY[f.severity]?.cls || "sev-media");
-          box.dataset.fid = f.id;
-          box.title = `${f.label}: ${f.value}`;
-          box.style.left = (f.bbox.x / page.width) * 100 + "%";
-          box.style.top = (f.bbox.y / page.height) * 100 + "%";
-          box.style.width = (f.bbox.w / page.width) * 100 + "%";
-          box.style.height = (f.bbox.h / page.height) * 100 + "%";
-          box.addEventListener("click", () => toggle(f.id));
-          wrap.appendChild(box);
-        });
-      el.previewWrap.appendChild(wrap);
-    });
-  }
-
-  function renderFindings() {
-    const scan = state.scan;
-    el.findingsList.innerHTML = "";
-    scan.findings.forEach((f) => {
-      const sev = SEVERITY[f.severity] || SEVERITY.media;
-      const li = document.createElement("li");
-      li.className = "finding";
-      li.dataset.fid = f.id;
-      li.innerHTML = `
-        <label class="finding-main">
-          <input type="checkbox" checked data-fid="${f.id}" />
-          <span class="badge ${sev.cls}">${esc(f.label)}</span>
-          <span class="value">${esc(f.value)}</span>
-          <span class="sev-pill ${sev.cls}">${sev.label}</span>
-        </label>
-        <p class="reason">${esc(f.reason)}</p>`;
-      li.querySelector("input").addEventListener("change", (e) => setSelected(f.id, e.target.checked));
-      el.findingsList.appendChild(li);
-    });
-  }
-
-  function toggle(fid) {
-    setSelected(fid, !state.selected.has(fid));
-  }
-
-  function setSelected(fid, checked) {
-    if (checked) state.selected.add(fid);
-    else state.selected.delete(fid);
-    const cb = el.findingsList.querySelector(`input[data-fid="${fid}"]`);
-    if (cb) cb.checked = checked;
-    updateSelectionUI();
-  }
-
-  function updateSelectionUI() {
-    const scan = state.scan;
-    if (!scan) return;
-    const boxes = el.previewWrap.querySelectorAll(".rbox");
-    boxes.forEach((box) => {
-      box.classList.toggle("off", !state.selected.has(box.dataset.fid));
-    });
-    el.findingsList.querySelectorAll(".finding").forEach((li) => {
-      li.classList.toggle("off", !state.selected.has(li.dataset.fid));
-    });
-    if (scan.kind === "text") renderTextPreview();
-  }
-
-  function renderTextPreview() {
-    const scan = state.scan;
-    const text = scan.text || "";
-    const spans = scan.findings
-      .filter((f) => state.selected.has(f.id) && f.start != null && f.end != null)
-      .map((f) => ({ start: f.start, end: f.end, label: f.label }))
-      .sort((a, b) => a.start - b.start);
-
-    let html = "";
-    let cursor = 0;
-    spans.forEach((s) => {
-      if (s.start < cursor) return;
-      html += esc(text.slice(cursor, s.start));
-      html += `<mark class="redact">[${esc(s.label.toUpperCase())}]</mark>`;
-      cursor = s.end;
-    });
-    html += esc(text.slice(cursor));
-    el.textPreview.innerHTML = html;
-  }
-
-  // ---- Selection bulk ----
-  el.selectAll.addEventListener("click", () => {
-    if (!state.scan) return;
-    state.scan.findings.forEach((f) => state.selected.add(f.id));
-    syncCheckboxes();
-    updateSelectionUI();
-  });
-  el.selectNone.addEventListener("click", () => {
-    state.selected.clear();
-    syncCheckboxes();
-    updateSelectionUI();
-  });
-  function syncCheckboxes() {
-    el.findingsList.querySelectorAll("input[data-fid]").forEach((cb) => {
-      cb.checked = state.selected.has(cb.dataset.fid);
-    });
-  }
-
-  // ---- Download ----
-  el.downloadBtn.addEventListener("click", async () => {
-    if (!state.scan) return;
-    const ids = Array.from(state.selected);
-    if (ids.length === 0) {
-      setStatus("Selecciona al menos un dato para censurar.", "err");
-      return;
-    }
-    el.downloadBtn.disabled = true;
-    setStatus("Generando documento censurado…", "busy");
+  async function runPhishing() {
+    const body = new FormData();
+    const txt = (el.textInputPhish && el.textInputPhish.value || "").trim();
+    if (state.phishFile) body.append("file", state.phishFile);
+    if (txt) body.append("text", txt);
+    if (!state.phishFile && !txt) { setStatus("Sube una captura/PDF o pega el texto del correo.", "err"); return; }
+    el.scanBtn.disabled = true;
+    setStatus("Analizando seguridad...", "busy");
     try {
-      const body = new FormData();
-      body.append("document_id", state.scan.document_id);
-      body.append("finding_ids", ids.join(","));
-      body.append("style", el.styleSelect.value);
-      const res = await fetch("/api/redact", { method: "POST", body });
-      if (!res.ok) {
-        let msg = "No se pudo generar el documento.";
-        try {
-          msg = (await res.json()).detail || msg;
-        } catch (_) {}
-        throw new Error(msg);
-      }
-      const blob = await res.blob();
-      const filename = parseFilename(res.headers.get("Content-Disposition")) || "censurado";
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      setStatus("Documento censurado descargado.", "ok");
-    } catch (err) {
-      setStatus(err.message || "Error al generar.", "err");
-    } finally {
-      el.downloadBtn.disabled = false;
-    }
-  });
-
-  function parseFilename(header) {
-    if (!header) return null;
-    const match = /filename="?([^";]+)"?/.exec(header);
-    return match ? match[1] : null;
+      const res = await fetch("/api/phishing", { method: "POST", body });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Error al analizar.");
+      renderPhishing(data);
+      setStatus("");
+      el.phishResults.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) { setStatus(err.message || "Error al analizar.", "err"); }
+    finally { el.scanBtn.disabled = false; }
   }
 
-  // ---- Health (límite de tamaño) ----
-  fetch("/api/health")
-    .then((r) => r.json())
-    .then((h) => {
-      if (h && h.max_mb) el.maxmb.textContent = h.max_mb;
-    })
-    .catch(() => {});
+  function sevBadge(sev) {
+    const m = { alta: ["sev-alta","Alta"], media:["sev-media","Media"], baja:["sev-baja","Baja"], info:["sev-info","Info"] };
+    const x = m[sev] || m.info; return '<span class="sev ' + x[0] + '">' + x[1] + '</span>';
+  }
+
+  function renderPhishing(data) {
+    const p = data.phishing || {};
+    const level = p.verdict_level || "safe";
+    const cls = level === "danger" ? "verdict-danger" : (level === "warn" ? "verdict-warn" : "verdict-safe");
+    const summary = level === "danger" ? "Este mensaje tiene varias senales de estafa. No interactues con el."
+      : (level === "warn" ? "Se encontraron senales sospechosas. Verifica antes de hacer clic o responder."
+      : "No se detectaron senales fuertes de phishing, pero igual conviene verificar.");
+    el.phishVerdict.innerHTML = '<div class="verdict-top"><span class="verdict-badge ' + cls + '">' + esc(p.verdict || "Sin resultado") + '</span><span class="verdict-score">Puntaje de riesgo: <strong>' + Number(p.score||0) + '/100</strong></span></div><p class="verdict-summary">' + summary + '</p>';
+
+    const inds = p.indicators || [];
+    el.phishIndicators.innerHTML = inds.length ? inds.map(function(i) { return '<li class="indicator"><div class="indicator-top">' + sevBadge(i.severity) + '<span class="indicator-title">' + esc(i.title) + '</span></div><p class="indicator-detail">' + esc(i.detail) + '</p></li>'; }).join("") : '<li class="indicator"><p class="indicator-detail">No se detectaron indicadores sospechosos en el texto analizado.</p></li>';
+    const tips = p.tips || [];
+    el.phishTips.innerHTML = tips.map(function(t) { return '<li class="tip-item">' + esc(t) + '</li>'; }).join("");
+    const urls = p.urls || [];
+    if (urls.length) { el.phishUrlsWrap.classList.remove("hidden"); el.phishUrls.innerHTML = urls.map(function(u) { return '<li class="url-item">' + esc(u) + '</li>'; }).join(""); }
+    else { el.phishUrlsWrap.classList.add("hidden"); el.phishUrls.innerHTML = ""; }
+
+    const fr = data.file_risk;
+    if (fr) {
+      el.phishFileRisk.classList.remove("hidden");
+      const fcls = fr.verdict_level === "danger" ? "verdict-danger" : (fr.verdict_level === "warn" ? "verdict-warn" : "verdict-safe");
+      const finds = (fr.indicators||[]).map(function(i) { return '<li class="indicator"><div class="indicator-top">' + sevBadge(i.severity) + '<span class="indicator-title">' + esc(i.title) + '</span></div><p class="indicator-detail">' + esc(i.detail) + '</p></li>'; }).join("") || '<li class="indicator"><p class="indicator-detail">No se detectaron indicadores de riesgo en la estructura del archivo.</p></li>';
+      const ftips = (fr.tips||[]).map(function(t){ return '<li class="tip-item">' + esc(t) + '</li>'; }).join("");
+      el.phishFileRiskBody.innerHTML = '<div class="risk-verdict"><span class="verdict-badge ' + fcls + '">' + esc(fr.verdict) + '</span> <span class="verdict-score">Puntaje: <strong>' + Number(fr.score||0) + '/100</strong></span><div class="muted" style="margin-top:8px;">Archivo: ' + esc(fr.filename||"") + ' (' + Number(fr.size||0) + ' bytes)</div></div><ul class="indicator-list" style="padding:0;">' + finds + '</ul><ul class="tips-list" style="padding:0;margin-top:10px;">' + ftips + '</ul>';
+    } else {
+      el.phishFileRisk.classList.add("hidden"); el.phishFileRiskBody.innerHTML = "";
+    }
+    const extracted = p.extracted_text || "";
+    if (extracted.trim()) { el.phishExtracted.classList.remove("hidden"); el.phishExtractedText.textContent = extracted; }
+    else { el.phishExtracted.classList.add("hidden"); el.phishExtractedText.textContent = ""; }
+    el.phishResults.classList.remove("hidden");
+    el.results.classList.add("hidden");
+  }
+
+  function groupBy(arr, key) { const m = new Map(); for (const it of arr) { const k = it[key] || "other"; if (!m.has(k)) m.set(k, []); m.get(k).push(it); } return m; }
+  function catOrder(key) { const o = { "Datos personales":"0","Financiero":"1","Contacto":"2","Tecnico":"3","Seguridad":"4","Contenido inapropiado":"5" }; return o[key] || "9"; }
+
+  function renderResults() {
+    const data = state.scan; if (!data) return;
+    el.results.classList.remove("hidden");
+    const byType = data.summary.by_type || {}; const entries = Object.entries(byType);
+    el.stats.innerHTML = entries.length ? entries.map(function(kv){ return '<span class="stat"><strong>' + kv[1] + '</strong> ' + esc(kv[0]) + '</span>'; }).join("") : '<span class="stat"><strong>0</strong> hallazgos</span>';
+    const notices = (data.notices || []).filter(Boolean);
+    if (notices.length) { el.noticeBanner.textContent = notices.join(" "); el.noticeBanner.classList.remove("hidden"); }
+    else { el.noticeBanner.classList.add("hidden"); el.noticeBanner.textContent = ""; }
+    const selCount = data.findings.filter(function(f){ return state.selected.has(f.id); }).length;
+    el.selCount.textContent = selCount + " seleccionados";
+    const total = data.findings.length;
+    const sens = data.findings.filter(function(f){ return (f.category||"") === "sensitive"; }).length;
+    const inap = data.findings.filter(function(f){ return (f.category||"") === "moderation"; }).length;
+    const counts = { all: total, sensitive: sens, moderation: inap };
+    el.filterChips.forEach(function(chip){ const k = chip.dataset.filter; const n = counts[k] != null ? counts[k] : 0; const base = chip.textContent.replace(/\s*\(\d+\)\s*$/, ""); chip.textContent = base + " (" + n + ")"; chip.classList.toggle("active", state.filter === k); });
+    if (total === 0) { el.emptyMsg.classList.remove("hidden"); el.resultsBody.classList.add("hidden"); return; }
+    el.emptyMsg.classList.add("hidden"); el.resultsBody.classList.remove("hidden");
+    el.previewWrap.innerHTML = "";
+    if (data.kind === "image" || data.kind === "pdf") {
+      const page = (data.pages && data.pages[0]) || { width: 1, height: 1 };
+      const wrap = document.createElement("div"); wrap.className = "page-wrap";
+      const img = document.createElement("img"); img.className = "preview-img";
+      img.src = "/api/doc/" + encodeURIComponent(data.document_id) + "/page/0"; img.alt = "Documento cargado";
+      wrap.appendChild(img);
+      (data.findings || []).filter(function(f){ return f.page === 0 && f.bbox; }).forEach(function(f){
+        const b = f.bbox;
+        const box = document.createElement("button");
+        box.type = "button";
+        const isMod = f.category === "moderation";
+        const sevCls = f.severity === "media" ? "sev-media" : (f.severity === "baja" ? "sev-baja" : "");
+        box.className = "rbox " + (isMod ? "mod " : "") + sevCls + (state.selected.has(f.id) ? "" : " off");
+        box.style.left = ((b.x / page.width) * 100) + "%";
+        box.style.top = ((b.y / page.height) * 100) + "%";
+        box.style.width = ((b.w / page.width) * 100) + "%";
+        box.style.height = ((b.h / page.height) * 100) + "%";
+        box.title = (f.label || "Hallazgo") + ": " + (f.value || "");
+        box.dataset.fid = f.id;
+        box.addEventListener("click", function(){ if (state.selected.has(f.id)) state.selected.delete(f.id); else state.selected.add(f.id); renderResults(); });
+        wrap.appendChild(box);
+      });
+      el.previewWrap.appendChild(wrap);
+      el.previewHint.textContent = "Recuadros de color = datos detectados (toca para activar/desactivar).";
+    } else {
+      el.previewWrap.innerHTML = '<div class="text-preview">' + esc((data.text || "").slice(0, 1200)) + ((data.text && data.text.length > 1200) ? "\n..." : "") + "</div>";
+      el.previewHint.textContent = "Vista previa del texto analizado.";
+    }
+    const filtered = data.findings.filter(function(f){
+      if (state.filter === "sensitive") return (f.category||"") === "sensitive";
+      if (state.filter === "moderation") return (f.category||"") === "moderation";
+      return true;
+    });
+    el.findingsList.innerHTML = "";
+    if (filtered.length === 0) {
+      el.findingsList.innerHTML = '<li class="findings-empty">No hay hallazgos en este filtro.</li>';
+    } else {
+    const groups = Array.from(groupBy(filtered, "category").entries()).sort(function(a,b){ return catOrder(a[0]).localeCompare(catOrder(b[0])); });
+    for (const g of groups) {
+      const cat = g[0]; const items = g[1];
+      const wrap = document.createElement("div"); wrap.className = "cat-group";
+      const catLabel = cat === "moderation" ? "Contenido inapropiado" : (cat === "sensitive" ? "Datos sensibles" : cat);
+      wrap.innerHTML = '<div class="cat-head"><span>' + esc(catLabel) + '</span><span class="cat-count">' + items.length + '</span></div>';
+      for (const f of items) {
+        const sev = SEVERITY[f.severity] || SEVERITY.baja; const checked = state.selected.has(f.id) ? "checked" : "";
+        const row = document.createElement("label"); row.className = "finding" + (state.selected.has(f.id) ? "" : " off");
+        const val = (f.value || "").toString();
+        const shown = val.length > 140 ? val.slice(0,140) + "..." : val;
+        row.innerHTML = '<div class="finding-main"><input type="checkbox" data-fid="' + esc(f.id) + '" ' + checked + ' />' +
+          '<div class="finding-body"><div class="finding-top"><span class="badge ' + (f.category==="moderation" ? "cat-mod" : "cat-sens") + '">' + esc(f.label || "Hallazgo") + '</span><span class="sev-pill ' + sev.cls + '">' + sev.label + '</span></div>' +
+          '<div class="value" title="' + esc(val) + '">' + (shown ? esc(shown) : '<span class="muted">(sin texto detectado)</span>') + '</div>' +
+          '<p class="reason">' + esc(f.reason || "") + '</p></div></div>';
+        wrap.appendChild(row);
+      }
+      el.findingsList.appendChild(wrap);
+    }
+    }
+    el.findingsList.querySelectorAll("input[data-fid]").forEach(function(cb){
+      cb.addEventListener("change", function(e){ const id = e.target.dataset.fid; if (e.target.checked) state.selected.add(id); else state.selected.delete(id); updateCount(); });
+    });
+    updateCount();
+  }
+
+  function updateCount() { const n = state.selected.size; el.downloadBtn.disabled = n === 0; el.selCount.textContent = n + " seleccionados"; }
+  el.filterChips.forEach(function(chip){ chip.addEventListener("click", function(){ state.filter = chip.dataset.filter; renderResults(); }); });
+  el.selectAll.addEventListener("click", function(){ if (!state.scan) return; state.selected = new Set(state.scan.findings.map(function(f){ return f.id; })); renderResults(); });
+  el.selectNone.addEventListener("click", function(){ state.selected.clear(); renderResults(); });
+
+  el.downloadBtn.addEventListener("click", async function() {
+    if (!state.scan || state.selected.size === 0) return;
+    const fd = new FormData();
+    fd.append("document_id", state.scan.document_id);
+    fd.append("finding_ids", Array.from(state.selected).join(","));
+    fd.append("style", el.styleSelect.value);
+    el.downloadBtn.disabled = true; setStatus("Generando archivo censurado...", "busy");
+    try {
+      const res = await fetch("/api/redact", { method: "POST", body: fd });
+      if (!res.ok) { let msg = "Error al generar el archivo."; try { const j = await res.json(); msg = j.detail || msg; } catch (_) {} throw new Error(msg); }
+      const blob = await res.blob(); const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const cd = res.headers.get("Content-Disposition") || ""; const m = cd.match(/filename="([^"]+)"/);
+      a.href = url; a.download = m ? m[1] : "censurado"; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      setStatus("Archivo censurado descargado.", "ok");
+    } catch (err) { setStatus(err.message || "Error al generar el archivo.", "err"); }
+    finally { updateCount(); }
+  });
+
+  fetch("/api/health").then(function(r){ return r.json(); }).then(function(h){ if (h && h.max_mb) { el.maxmb.textContent = h.max_mb; if (el.maxmb2) el.maxmb2.textContent = h.max_mb; } }).catch(function(){});
+  syncModeUI();
 })();
