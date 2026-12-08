@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.storage/
+backend/.storage/
+backend/_selftest_out/
+_uvicorn.log
+_uvicorn.err
+_out_*

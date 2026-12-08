@@ -1,0 +1,106 @@
+﻿<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ESCCUDO · Detecta y censura datos sensibles</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand"><span class="logo">◈</span> ESCCUDO</div>
+      <div class="tag">100% local · tus datos no salen de tu equipo</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <h1>Censura tus datos sensibles antes de compartir</h1>
+        <p>
+          Sube una imagen, un PDF o pega un texto. Detectamos RUT, correos, teléfonos,
+          tarjetas, IPs, nombres y direcciones, te explicamos por qué son sensibles y te
+          devolvemos el documento con esa información oculta.
+        </p>
+      </section>
+
+      <section class="card">
+        <div class="tabs">
+          <button class="tab active" data-mode="file">Subir archivo</button>
+          <button class="tab" data-mode="text">Pegar texto</button>
+        </div>
+
+        <div class="panel" id="panel-file">
+          <label id="dropzone" class="dropzone">
+            <input type="file" id="fileInput" accept="image/*,.pdf" hidden />
+            <div class="dz-inner">
+              <div class="dz-icon">⬆</div>
+              <div><strong>Arrastra</strong> una imagen o PDF aquí, o haz clic para elegir.</div>
+              <div class="hint">PNG, JPG, WEBP, GIF, PDF · hasta <span id="maxmb">25</span> MB</div>
+            </div>
+          </label>
+          <div id="fileInfo" class="file-info hidden"></div>
+        </div>
+
+        <div class="panel hidden" id="panel-text">
+          <textarea
+            id="textInput"
+            placeholder="Pega aquí el texto que quieres revisar...&#10;&#10;Ej: Mi RUT es 12.345.678-5 y mi correo es juan@example.com"
+          ></textarea>
+        </div>
+
+        <div class="actions">
+          <button id="scanBtn" class="btn primary">Escanear</button>
+          <span id="status" class="status"></span>
+        </div>
+      </section>
+
+      <section id="results" class="results hidden">
+        <div class="results-head">
+          <h2>Resultados</h2>
+          <div id="stats" class="stats"></div>
+        </div>
+
+        <div id="emptyMsg" class="empty hidden">
+          No se detectaron datos sensibles en este contenido. 🎉
+        </div>
+
+        <div id="resultsBody">
+          <div class="results-grid">
+            <div class="preview-col">
+              <div id="previewWrap" class="preview"></div>
+              <div id="textPreview" class="text-preview hidden"></div>
+            </div>
+
+            <div class="findings-col">
+              <div class="findings-head">
+                <span class="muted">Marca los datos que quieres ocultar</span>
+                <div class="bulk">
+                  <button id="selectAll" class="link">Todos</button>
+                  <button id="selectNone" class="link">Ninguno</button>
+                </div>
+              </div>
+              <ul id="findingsList" class="findings"></ul>
+            </div>
+          </div>
+
+          <div class="redact-bar">
+            <label class="style-pick">
+              Estilo de censura
+              <select id="styleSelect">
+                <option value="black">Bloque negro (recomendado)</option>
+                <option value="pixelate">Pixelado</option>
+              </select>
+            </label>
+            <button id="downloadBtn" class="btn primary">Descargar versión censurada</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="foot">
+        ESCCUDO procesa todo en tu equipo. Las detecciones se basan en reglas y OCR, así que
+        revísalas antes de compartir: es un asistente, no una garantía absoluta.
+      </footer>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
