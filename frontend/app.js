@@ -1,16 +1,17 @@
 (() => {
   "use strict";
 
-  const state = { mode: "file", file: null, textFile: null, phishFile: null, scan: null, selected: new Set(), filter: "all" };
+  const state = { mode: "file", file: null, textFile: null, phishFile: null, scan: null, selected: new Set(), filter: "all", page: 0 };
   const $ = (id) => document.getElementById(id);
   const el = {
     tabs: Array.from(document.querySelectorAll(".tab")),
     panelFile: $("panel-file"), panelText: $("panel-text"), panelPhishing: $("panel-phishing"), dropzone: $("dropzone"),
     fileInput: $("fileInput"), fileInfo: $("fileInfo"), textInput: $("textInput"), charCount: $("charCount"),
+    dropzoneText: $("dropzoneText"), fileInputText: $("fileInputText"), fileInfoText: $("fileInfoText"), textWriteWrap: $("textWriteWrap"),
     dropzonePhish: $("dropzonePhish"), fileInputPhish: $("fileInputPhish"), fileInfoPhish: $("fileInfoPhish"), textInputPhish: $("textInputPhish"),
     scanBtn: $("scanBtn"), scanBtnLabel: $("scanBtnLabel"), status: $("status"), results: $("results"), stats: $("stats"),
     noticeBanner: $("noticeBanner"), emptyMsg: $("emptyMsg"), resultsBody: $("resultsBody"),
-    previewWrap: $("previewWrap"), previewHint: $("previewHint"), textPreview: $("textPreview"),
+    previewWrap: $("previewWrap"), previewHint: $("previewHint"), textPreview: $("textPreview"), previewLegend: $("previewLegend"),
     findingsList: $("findingsList"), selectAll: $("selectAll"), selectNone: $("selectNone"),
     styleSelect: $("styleSelect"), downloadBtn: $("downloadBtn"), maxmb: $("maxmb"), maxmb2: $("maxmb2"), selCount: $("selCount"),
     filterChips: Array.from(document.querySelectorAll(".filter-chip")),
@@ -30,6 +31,16 @@
   function getOptions() { const o = {}; el.optionInputs.forEach((i) => { o[i.dataset.opt] = !!i.checked; }); return o; }
   function setAllOptions(v) { el.optionInputs.forEach((i) => { i.checked = v; }); }
 
+  function resetTextMode() {
+    // Limpia la imagen del modo texto y deja el textarea utilizable de nuevo
+    if (el.fileInputText) el.fileInputText.value = "";
+    state.textFile = null;
+    if (el.fileInfoText) { el.fileInfoText.classList.add("hidden"); el.fileInfoText.innerHTML = ""; }
+    if (el.textWriteWrap) el.textWriteWrap.classList.remove("hidden");
+    if (el.textInput) { el.textInput.disabled = false; el.textInput.placeholder = "O pega aqui un mensaje o conversacion...\n\nEj: Hola, soy Juan Perez. Mi RUT es 12.345.678-5, clave: hola123, escribeme a juan@example.com"; }
+    if (el.dropzoneText) el.dropzoneText.classList.remove("hidden");
+  }
+
   function syncModeUI() {
     const m = state.mode;
     el.panelFile.classList.toggle("hidden", m !== "file");
@@ -45,12 +56,13 @@
   }
   el.tabs.forEach((tab) => {
     tab.addEventListener("click", () => {
+      const prevMode = state.mode;
       state.mode = tab.dataset.mode;
+      if (prevMode !== "text" || state.mode !== "text") resetTextMode();
       el.tabs.forEach((t) => { const active = t === tab; t.classList.toggle("active", active); t.setAttribute("aria-selected", active ? "true" : "false"); });
       syncModeUI();
     });
   });
-
   const showFile = (file) => {
     state.file = file || null;
     if (!file) { el.fileInfo.classList.add("hidden"); el.fileInfo.innerHTML = ""; return; }
@@ -84,11 +96,25 @@
 
   const showTextFile = (file) => {
     state.textFile = file || null;
-    if (!file) { el.fileInfoText.classList.add("hidden"); el.fileInfoText.innerHTML = ""; return; }
+    if (!file) {
+      el.fileInfoText.classList.add("hidden");
+      el.fileInfoText.innerHTML = "";
+      el.dropzoneText.classList.remove("hidden");
+      el.textWriteWrap.classList.remove("hidden");
+      el.textInput.disabled = false;
+      el.textInput.placeholder = "O pega aqui un mensaje o conversacion...\n\nEj: Hola, soy Juan Perez. Mi RUT es 12.345.678-5, clave: hola123, escribeme a juan@example.com";
+      return;
+    }
+    // Imagen elegida: ocultar la escritura (modo texto = imagen O texto)
+    el.textInput.value = "";
+    el.charCount.textContent = "0";
+    el.textInput.disabled = true;
+    el.textWriteWrap.classList.add("hidden");
+    el.dropzoneText.classList.add("hidden");
     const size = file.size > 1048576 ? (file.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(file.size / 1024)) + " KB";
-    el.fileInfoText.innerHTML = '<div class="file-meta"><span class="file-badge">Imagen</span><span class="file-name">' + esc(file.name) + '</span></div><div class="file-right"><span class="muted">' + size + '</span><button type="button" class="file-remove" id="fileRemoveText" aria-label="Quitar archivo">X</button></div>';
+    el.fileInfoText.innerHTML = '<div class="file-meta"><span class="file-badge">Imagen</span><span class="file-name">' + esc(file.name) + '</span></div><div class="file-right"><span class="muted">' + size + '</span><button type="button" class="file-remove" id="fileRemoveText" aria-label="Quitar imagen">X</button></div>';
     el.fileInfoText.classList.remove("hidden");
-    const rm = fileRemoveText; if (rm) rm.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); el.fileInputText.value = ""; showTextFile(null); });
+    const rm = $("fileRemoveText"); if (rm) rm.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); el.fileInputText.value = ""; showTextFile(null); });
   };
   if (el.fileInputText) {
     el.fileInputText.addEventListener("change", (e) => showTextFile(e.target.files[0]));
@@ -97,7 +123,14 @@
     el.dropzoneText.addEventListener("drop", (e) => { e.preventDefault(); el.dropzoneText.classList.remove("drag"); if (e.dataTransfer.files && e.dataTransfer.files[0]) { el.fileInputText.files = e.dataTransfer.files; showTextFile(e.dataTransfer.files[0]); } });
   }
 
-  el.textInput.addEventListener("input", () => { el.charCount.textContent = String(el.textInput.value.length); });
+  el.textInput.addEventListener("input", () => {
+    el.charCount.textContent = String(el.textInput.value.length);
+    // Si el usuario escribe, quitar la imagen: en modo texto se usa imagen O texto
+    if (state.textFile && el.textInput.value.trim()) {
+      el.fileInputText.value = "";
+      showTextFile(null);
+    }
+  });
   if (el.optsAll) el.optsAll.addEventListener("click", () => setAllOptions(true));
   if (el.optsNone) el.optsNone.addEventListener("click", () => setAllOptions(false));
 
@@ -112,9 +145,15 @@
       body.append("file", state.file);
     } else {
       const text = el.textInput.value;
-      if (state.textFile) body.append("file", state.textFile);
-      if (text.trim()) body.append("text", text);
-      if (!state.textFile && !text.trim()) { setStatus("Sube una foto del chat o pega un texto para escanear.", "err"); return; }
+      // Modo texto: imagen O texto (nunca ambos a la vez)
+      if (state.textFile) {
+        body.append("file", state.textFile);
+      } else if (text.trim()) {
+        body.append("text", text);
+      } else {
+        setStatus("Sube una foto del chat o pega un texto para escanear.", "err");
+        return;
+      }
     }
     el.scanBtn.disabled = true;
     setStatus("Escaneando... esto puede tardar unos segundos.", "busy");
@@ -122,7 +161,7 @@
       const res = await fetch("/api/scan", { method: "POST", body });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Error al escanear.");
-      state.scan = data; state.filter = "all"; state.selected = new Set((data.findings || []).map(function(f){ return f.id; })); renderResults(); setStatus("");
+      state.scan = data; state.filter = "all"; state.page = 0; state.selected = new Set((data.findings || []).map(function(f){ return f.id; })); renderResults(); setStatus("");
       el.results.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (err) { setStatus(err.message || "Error al escanear.", "err"); }
     finally { el.scanBtn.disabled = false; }
@@ -208,12 +247,35 @@
     el.emptyMsg.classList.add("hidden"); el.resultsBody.classList.remove("hidden");
     el.previewWrap.innerHTML = "";
     if (data.kind === "image" || data.kind === "pdf") {
-      const page = (data.pages && data.pages[0]) || { width: 1, height: 1 };
+      const pages = data.pages || [];
+      const total = pages.length;
+      const idx = Math.min(Math.max(state.page, 0), Math.max(total - 1, 0));
+      state.page = idx;
+      const page = pages[idx] || { width: 1, height: 1 };
+
+      if (total > 1) {
+        const nav = document.createElement("div");
+        nav.className = "page-nav";
+        const prev = document.createElement("button");
+        prev.type = "button"; prev.className = "page-btn"; prev.textContent = "Anterior";
+        prev.disabled = idx <= 0;
+        prev.addEventListener("click", function(){ state.page = idx - 1; renderResults(); });
+        const label = document.createElement("span");
+        label.className = "page-label";
+        label.textContent = "Pagina " + (idx + 1) + " de " + total;
+        const next = document.createElement("button");
+        next.type = "button"; next.className = "page-btn"; next.textContent = "Siguiente";
+        next.disabled = idx >= total - 1;
+        next.addEventListener("click", function(){ state.page = idx + 1; renderResults(); });
+        nav.appendChild(prev); nav.appendChild(label); nav.appendChild(next);
+        el.previewWrap.appendChild(nav);
+      }
+
       const wrap = document.createElement("div"); wrap.className = "page-wrap";
       const img = document.createElement("img"); img.className = "preview-img";
-      img.src = "/api/doc/" + encodeURIComponent(data.document_id) + "/page/0"; img.alt = "Documento cargado";
+      img.src = "/api/doc/" + encodeURIComponent(data.document_id) + "/page/" + idx; img.alt = "Documento cargado";
       wrap.appendChild(img);
-      (data.findings || []).filter(function(f){ return f.page === 0 && f.bbox; }).forEach(function(f){
+      (data.findings || []).filter(function(f){ return f.page === idx && f.bbox; }).forEach(function(f){
         const b = f.bbox;
         const box = document.createElement("button");
         box.type = "button";
@@ -226,14 +288,19 @@
         box.style.height = ((b.h / page.height) * 100) + "%";
         box.title = (f.label || "Hallazgo") + ": " + (f.value || "");
         box.dataset.fid = f.id;
+        box.setAttribute("aria-label", box.title);
         box.addEventListener("click", function(){ if (state.selected.has(f.id)) state.selected.delete(f.id); else state.selected.add(f.id); renderResults(); });
         wrap.appendChild(box);
       });
       el.previewWrap.appendChild(wrap);
-      el.previewHint.textContent = "Recuadros de color = datos detectados (toca para activar/desactivar).";
+      el.previewHint.textContent = total > 1
+        ? "Recuadros de color = datos detectados (toca para activar/desactivar). Cambia de pagina con los botones."
+        : "Recuadros de color = datos detectados (toca para activar/desactivar).";
+      el.previewLegend.classList.remove("hidden");
     } else {
       el.previewWrap.innerHTML = '<div class="text-preview">' + esc((data.text || "").slice(0, 1200)) + ((data.text && data.text.length > 1200) ? "\n..." : "") + "</div>";
       el.previewHint.textContent = "Vista previa del texto analizado.";
+      el.previewLegend.classList.add("hidden");
     }
     const filtered = data.findings.filter(function(f){
       if (state.filter === "sensitive") return (f.category||"") === "sensitive";

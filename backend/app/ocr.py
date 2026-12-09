@@ -10,6 +10,10 @@ from . import config
 
 pytesseract.pytesseract.tesseract_cmd = config.TESSERACT_CMD
 
+# Niveles de Tesseract en image_to_data: 1=page, 2=block, 3=paragraph,
+# 4=line, 5=word. Solo las palabras (5) sirven para detectar y localizar.
+_TESSERACT_WORD_LEVEL = 5
+
 
 @dataclass
 class Word:
@@ -52,35 +56,85 @@ def _maybe_invert(image: Image.Image) -> Image.Image:
     return image
 
 
+def _enhance_contrast(image: Image.Image) -> Image.Image:
+    """Mejora el contraste para que Tesseract binarice bien.
+
+    Tesseract binariza por luminancia y en imagenes a color (por ejemplo una
+    captura de chat con burbujas verdes) descarta zonas completas de texto.
+    Trabajar en escala de grises con el contraste estirado recupera esas zonas.
+    No cambia el tamano, por lo que las coordenadas siguen siendo validas."""
+    return ImageOps.autocontrast(image.convert("L"))
+
+
+def _group_by_line(tokens: list[dict]) -> list[list[dict]]:
+    """Agrupa tokens en lineas usando la linea base (y + h).
+
+    Sin esto, el texto de una captura (por ejemplo un chat) queda pegado en un
+    unico bloque y el NER fusiona palabras que estan en lineas distintas
+    ("Juan Hola" en vez de "Juan" + "Hola")."""
+    usable = [t for t in tokens if (t.get("text") or "").strip()]
+    ordered = sorted(usable, key=lambda t: (float(t["y"]), float(t["x"])))
+    lines: list[list[dict]] = []
+    bases: list[float] = []
+    for tok in ordered:
+        height = max(1.0, float(tok.get("h", 1)))
+        base = float(tok["y"]) + height
+        best_index = -1
+        best_delta = None
+        for index, line in enumerate(lines):
+            heights = sorted(float(t["h"]) for t in line)
+            typical = heights[len(heights) // 2]
+            tolerance = max(4.0, 0.8 * min(height, typical))
+            delta = abs(base - bases[index])
+            if delta <= tolerance and (best_delta is None or delta < best_delta):
+                best_index = index
+                best_delta = delta
+        if best_index < 0:
+            lines.append([tok])
+            bases.append(base)
+        else:
+            lines[best_index].append(tok)
+            group = lines[best_index]
+            bases[best_index] = sum(
+                float(t["y"]) + float(t["h"]) for t in group
+            ) / len(group)
+    for line in lines:
+        line.sort(key=lambda t: float(t["x"]))
+    return lines
+
+
 def assemble(tokens: list[dict]) -> OcrResult:
     text = ""
     words: list[Word] = []
-    for token_data in tokens:
-        token = (token_data.get("text") or "").strip()
-        if not token:
-            continue
+    for line in _group_by_line(tokens):
         if text:
-            text += " "
-        start = len(text)
-        text += token
-        end = len(text)
-        words.append(
-            Word(
-                text=token,
-                start=start,
-                end=end,
-                x=int(round(token_data["x"])),
-                y=int(round(token_data["y"])),
-                w=int(round(token_data["w"])),
-                h=int(round(token_data["h"])),
-                conf=float(token_data.get("conf", -1)),
+            text += "\n"
+        for token_data in line:
+            token = (token_data.get("text") or "").strip()
+            if not token:
+                continue
+            if text and not text.endswith("\n"):
+                text += " "
+            start = len(text)
+            text += token
+            end = len(text)
+            words.append(
+                Word(
+                    text=token,
+                    start=start,
+                    end=end,
+                    x=int(round(token_data["x"])),
+                    y=int(round(token_data["y"])),
+                    w=int(round(token_data["w"])),
+                    h=int(round(token_data["h"])),
+                    conf=float(token_data.get("conf", -1)),
+                )
             )
-        )
     return OcrResult(text=text, words=words)
 
 
 def ocr_image(image: Image.Image) -> OcrResult:
-    ocr_source = _maybe_invert(image)
+    ocr_source = _enhance_contrast(_maybe_invert(image))
     data = pytesseract.image_to_data(
         ocr_source,
         lang=config.OCR_LANG,
@@ -89,14 +143,23 @@ def ocr_image(image: Image.Image) -> OcrResult:
     )
     tokens = []
     count = len(data.get("text", []))
+    levels = data.get("level") or []
     for index in range(count):
+        # image_to_data devuelve tambien pagina/bloque/parrafo/linea (levels 1-4).
+        # Solo interesan las palabras (level 5): las demas traen cajas gigantes
+        # (ej. el bloque completo) que rompen el agrupado por lineas.
+        if levels and int(levels[index]) != _TESSERACT_WORD_LEVEL:
+            continue
         try:
             conf = float(data["conf"][index])
         except (TypeError, ValueError):
             conf = -1.0
+        token_text = (data["text"][index] or "").strip()
+        if not token_text:
+            continue
         tokens.append(
             {
-                "text": data["text"][index],
+                "text": token_text,
                 "x": data["left"][index],
                 "y": data["top"][index],
                 "w": data["width"][index],

@@ -139,12 +139,12 @@ NAME_LABEL_RE = re.compile(
 )
 TITLE_RE = re.compile(r"(?:Sr\.?|Sra\.?|Srta\.?|Don|Doña)\s+(" + _NAME_FULL + r")")
 STREET_RE = re.compile(
-    r"(?i:(?:av\.?|avenida|calle|pasaje|pje\.?|camino|ruta|villa|poblaci[oó]n)\s+"
-    r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{2,25}(?:\s+[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{1,20}){0,4}\s+\d{1,5})"
+    r"(?i:(?:av\.?|avenida|calle|pasaje|pje\.?|camino|ruta|villa|poblaci[oó]n)[ \t]+"
+    r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{2,25}(?:[ \t]+[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{1,20}){0,4}[ \t]+\d{1,5})"
 )
 
 SECRET_LABEL_RE = re.compile(
-    r"(?i:(?:password|pass|contrase(?:n|ñ)a|clave|token|api[\s_-]?key|secret|secreto|pwd))\s*[:=]\s*([^\s,;]{4,64})"
+    r"(?i:(?:password|pass|contrase(?:n|ñ)a|clave|token|api[\s_-]?key|secret|secreto|pwd))\s*[:=][ \t]*([^\s,;]{4,64})"
 )
 SECRET_VALUE_RE = re.compile(r"\b(?:sk-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z\-_]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b")
 

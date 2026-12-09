@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0a0a0a" />
     <title>ESCCUDO - Protege lo que compartes</title>
-    <link rel="stylesheet" href="styles.css?v=17" />
+    <link rel="stylesheet" href="styles.css?v=18" />
   </head>
   <body>
     <div class="app-bg"></div>
@@ -116,7 +116,7 @@
             </div>
           </label>
           <div id="fileInfoText" class="file-info hidden"></div>
-          <div class="textarea-wrap" style="margin-top:14px;">
+          <div id="textWriteWrap" class="textarea-wrap" style="margin-top:14px;">
             <textarea
               id="textInput"
               placeholder="O pega aqui un mensaje o conversacion...&#10;&#10;Ej: Hola, soy Juan Perez. Mi RUT es 12.345.678-5, clave: hola123, escribeme a juan@example.com"
@@ -179,6 +179,12 @@
                 <span class="muted" id="previewHint">Toca un recuadro para activar/desactivar</span>
               </div>
               <div id="previewWrap" class="preview"></div>
+              <div id="previewLegend" class="legend hidden">
+                <span class="legend-item"><i class="legend-swatch sw-alta"></i>Riesgo alto</span>
+                <span class="legend-item"><i class="legend-swatch sw-media"></i>Riesgo medio</span>
+                <span class="legend-item"><i class="legend-swatch sw-baja"></i>Riesgo bajo</span>
+                <span class="legend-item"><i class="legend-swatch sw-mod"></i>Contenido inapropiado</span>
+              </div>
               <div id="textPreview" class="text-preview hidden"></div>
             </div>
 
@@ -260,6 +266,6 @@
       </footer>
     </main>
 
-    <script src="app.js?v=17"></script>
+    <script src="app.js?v=18"></script>
   </body>
 </html>

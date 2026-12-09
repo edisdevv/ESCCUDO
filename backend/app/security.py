@@ -58,6 +58,8 @@ def _norm(text: str) -> str:
     t = text.lower()
     t = unicodedata.normalize("NFKD", t)
     t = "".join(ch for ch in t if not unicodedata.combining(ch))
+    # Los saltos de linea (OCR de capturas) no deben romper la busqueda de frases
+    t = re.sub(r"\s+", " ", t)
     return t
 
 
