@@ -1,0 +1,12 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+backend/.ai
+backend/.storage
+backend/_selftest_out
+samples
+_uvicorn.log
+_uvicorn.err
+_out_*

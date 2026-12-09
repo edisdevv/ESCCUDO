@@ -10,10 +10,22 @@ _STOP_NAMES = {
     "senor", "señor", "senora", "señora", "estimado", "estimada", "atentamente",
     "saludos", "cordiales", "doctor", "doctora", "don", "dona", "doña",
     "gobierno", "region", "región", "republica", "república", "chile",
+    # encabezados de tablas y terminos medicos/contractuales frecuentes
+    "nombre", "completo", "rut", "telefono", "teléfono", "correo", "correos",
+    "direccion", "dirección", "usuario", "usuarios", "contrasena", "contraseña",
+    "password", "titular", "vence", "cvv", "cuenta", "monto", "fecha", "datos",
+    "personales", "bancarios", "credenciales", "diagnostico", "diagnóstico",
+    "alergias", "prevision", "previsión", "medicamentos", "transferencias",
+    "contrato", "arrendador", "arrendataria", "paciente", "cliente", "clientes",
+    "registro", "confidencial", "banco", "total",
+    # ciudades frecuentes (no son nombres de personas)
+    "concepcion", "concepción", "talcahuano", "santiago", "temuco", "valdivia",
+    "vina", "viña", "mar", "hualpen", "hualpén", "chiguayante", "chillan",
+    "chillán", "angeles", "ángeles",
 }
 
 _ADDRESS_KEYWORDS = (
-    "calle", "avenida", "av.", "av ", "pasaje", "pje", "camino", "ruta",
+    "calle", "avenida", "av.", "av", "pasaje", "pje", "pje.", "camino", "ruta",
     "villa", "poblacion", "población", "condominio", "edificio", "block",
 )
 
@@ -54,36 +66,46 @@ def _is_probable_name(text: str) -> bool:
     cleaned = text.strip().strip(",.;:¡!¿?")
     if len(cleaned) < 3:
         return False
+    if any(ch.isdigit() for ch in cleaned):
+        return False
+    tokens = [p.strip(",.;:¡!¿?").lower() for p in cleaned.split() if p.strip(",.;:¡!¿?")]
+    if not tokens:
+        return False
+    first_word = tokens[0]
+    if first_word in _ADDRESS_KEYWORDS:
+        return False
     if cleaned.lower() in _STOP_NAMES:
         return False
-    tokens = cleaned.split()
-    if len(tokens) == 1 and tokens[0].lower() in _STOP_NAMES:
+    if all(token in _STOP_NAMES for token in tokens):
         return False
-    # Una entidad que cruza un salto de linea suele fusionar dos lineas
-    # distintas (por ejemplo el nombre de un chat con el saludo inicial:
-    # "Juan\nHola!"). Si ademas trae una palabra de cortesia, se descarta.
-    if "\n" in cleaned:
-        parts = [p.strip().strip(",.;:¡!¿?").lower() for p in cleaned.split("\n")]
-        if any(part in _STOP_NAMES for part in parts):
-            return False
+    if len(tokens) == 1 and tokens[0] in _STOP_NAMES:
+        return False
     return True
 
 
-def _first_line_segment(text: str, start: int, end: int) -> tuple[str, int, int]:
-    """Recorta una entidad a su primera linea.
+def _split_entity(text: str, start: int, end: int) -> list[tuple[str, int, int]]:
+    """Parte una entidad que cruza saltos de linea en segmentos por linea.
 
-    Sin esto, el NER fusiona el final de una linea con el inicio de la
-    siguiente ("Avenida Siempre Viva 742\\nEres") y el recuadro del hallazgo
-    termina cubriendo texto que no pertenece a la direccion."""
-    newline = text.find("\n", start, end)
-    if newline == -1:
-        return text[start:end].strip(), start, end
-    segment = text[start:newline]
-    stripped = segment.strip()
-    if not stripped:
-        return "", start, start
-    offset = segment.index(stripped)
-    return stripped, start + offset, start + offset + len(stripped)
+    spaCy suele fusionar el final de un renglon con el inicio del siguiente
+    ("Constanza Javiera\\nAraya Mella" o "Avenida Siempre Viva 742\\nEres").
+    Recortar solo la primera linea perdia la mitad del nombre; en cambio se
+    divide por linea y cada segmento se valida por separado."""
+    raw = text[start:end]
+    if "\n" not in raw:
+        stripped = raw.strip()
+        if not stripped:
+            return []
+        offset = raw.index(stripped)
+        return [(stripped, start + offset, start + offset + len(stripped))]
+    segments: list[tuple[str, int, int]] = []
+    offset = start
+    for line in raw.split("\n"):
+        stripped = line.strip()
+        if stripped:
+            local = line.index(stripped)
+            segments.append((stripped, offset + local, offset + local + len(stripped)))
+        offset += len(line) + 1
+    return segments
 
 
 def entities(text: str) -> list[tuple[str, str, int, int]]:
@@ -96,11 +118,9 @@ def entities(text: str) -> list[tuple[str, str, int, int]]:
         return []
     found: list[tuple[str, str, int, int]] = []
     for ent in doc.ents:
-        value, start, end = _first_line_segment(text, ent.start_char, ent.end_char)
-        if not value:
-            continue
-        if ent.label_ == "PER" and _is_probable_name(value):
-            found.append(("name", value, start, end))
-        elif ent.label_ == "LOC" and _looks_like_address(value):
-            found.append(("address", value, start, end))
+        for value, start, end in _split_entity(text, ent.start_char, ent.end_char):
+            if ent.label_ == "PER" and _is_probable_name(value):
+                found.append(("name", value, start, end))
+            elif ent.label_ == "LOC" and _looks_like_address(value):
+                found.append(("address", value, start, end))
     return found

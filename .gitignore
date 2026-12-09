@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 .storage/
 backend/.storage/
+backend/.ai/
 backend/_selftest_out/
 _uvicorn.log
 _uvicorn.err

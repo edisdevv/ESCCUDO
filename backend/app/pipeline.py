@@ -10,7 +10,7 @@ from typing import Optional
 import pymupdf as fitz
 from PIL import Image
 
-from . import config
+from . import ai, config, layout
 from .detectors import detect, finding_meta
 from .moderation import detect_inappropriate_text, detect_inappropriate_image
 from .ocr import assemble, bbox_for_span, ocr_image, prepare_image
@@ -27,6 +27,7 @@ DEFAULT_OPTIONS = {
     "secret": True,
     "inappropriate_text": True,
     "inappropriate_image": True,
+    "ai_scan": True,
 }
 
 SENSITIVE_OPTION_MAP = {
@@ -101,6 +102,14 @@ def _public_view(meta: dict) -> dict:
     opts = meta.get("options") or {}
     if meta.get("kind") in ("image", "pdf") and opts.get("inappropriate_image", True) and not meta.get("image_moderation_available", False):
         notices.append("La deteccion de imagenes inapropiadas no esta disponible en este entorno (instala nudenet).")
+    if opts.get("ai_scan", True) and not ai.available():
+        if config.AI_ENABLED:
+            notices.append(
+                "El escaneo con IA no esta disponible en este equipo; se uso solo deteccion local. "
+                "Ejecuta run.ps1 para descargar/iniciar la IA local."
+            )
+        else:
+            notices.append("El escaneo con IA esta desactivado (ESCCUDO_AI=0). Se uso deteccion local.")
     # de-dup notices preserving order
     seen = set()
     notices2 = []
@@ -133,38 +142,149 @@ def _public_view(meta: dict) -> dict:
 
 
 
+def _sensitive_finding(type_: str, value: str, page_index: int, bbox, start, end, source: Optional[str] = None) -> dict:
+    meta = finding_meta(type_)
+    finding = {
+        "id": "",
+        "type": type_,
+        "label": meta["label"],
+        "severity": meta["severity"],
+        "reason": meta["reason"],
+        "value": value,
+        "page": page_index,
+        "bbox": bbox,
+        "start": start,
+        "end": end,
+        "category": "sensitive",
+    }
+    if source:
+        finding["source"] = source
+    return finding
+
+
+def _bbox_overlaps(a: Optional[dict], b: Optional[dict]) -> bool:
+    if not a or not b:
+        return False
+    ax2 = a["x"] + a["w"]
+    ay2 = a["y"] + a["h"]
+    bx2 = b["x"] + b["w"]
+    by2 = b["y"] + b["h"]
+    ix = max(0.0, min(ax2, bx2) - max(a["x"], b["x"]))
+    iy = max(0.0, min(ay2, by2) - max(a["y"], b["y"]))
+    intersection = ix * iy
+    if intersection <= 0:
+        return False
+    smaller = min(a["w"] * a["h"], b["w"] * b["h"]) or 1.0
+    return intersection >= 0.5 * smaller
+
+
+def _spans_overlap(a: dict, b: dict) -> bool:
+    sa, ea = a.get("start"), a.get("end")
+    sb, eb = b.get("start"), b.get("end")
+    if None in (sa, ea, sb, eb):
+        return False
+    return sa < eb and sb < ea
+
+
+def _dedupe_names(findings: list[dict]) -> list[dict]:
+    names = [f for f in findings if f.get("type") == "name"]
+    if len(names) < 2:
+        return findings
+
+    def span(f: dict) -> int:
+        start, end = f.get("start"), f.get("end")
+        if start is None or end is None:
+            return 0
+        return max(0, end - start)
+
+    keep: list[dict] = []
+    for finding in findings:
+        if finding.get("type") != "name":
+            keep.append(finding)
+            continue
+        dominated = False
+        for other in names:
+            if other is finding:
+                continue
+            if finding.get("bbox") and other.get("bbox"):
+                overlaps = _bbox_overlaps(other["bbox"], finding["bbox"])
+            else:
+                overlaps = _spans_overlap(other, finding)
+            if not overlaps:
+                continue
+            if span(other) > span(finding) or (
+                span(other) == span(finding) and names.index(other) < names.index(finding)
+            ):
+                dominated = True
+                break
+        if not dominated:
+            keep.append(finding)
+    return keep
+
+
+def _locate_in_text(text: str, value: str) -> list[tuple]:
+    if not text or not value:
+        return []
+    found: list[tuple] = []
+    needle = value.strip()
+    if not needle:
+        return []
+    lowered = text.lower()
+    target = needle.lower()
+    start = 0
+    while True:
+        pos = lowered.find(target, start)
+        if pos < 0:
+            break
+        found.append((None, pos, pos + len(needle)))
+        start = pos + max(1, len(needle))
+    return found
+
+
 def _build_findings(ocr_result, page_index: int, start_id: int = 0, options: Optional[dict] = None) -> list[dict]:
     opts = options or DEFAULT_OPTIONS
     enabled = _enabled_sensitive(opts)
-    findings = []
-    counter = start_id
-    # sensitive data
+    findings: list[dict] = []
+
+    # 1) Deteccion local por reglas + NER
     for match in detect(ocr_result.text):
         if match.type not in enabled:
             continue
-        meta = finding_meta(match.type)
         findings.append(
-            {
-                "id": f"f{counter}",
-                "type": match.type,
-                "label": meta["label"],
-                "severity": meta["severity"],
-                "reason": meta["reason"],
-                "value": match.value,
-                "page": page_index,
-                "bbox": bbox_for_span(ocr_result, match.start, match.end),
-                "start": match.start,
-                "end": match.end,
-                "category": "sensitive",
-            }
+            _sensitive_finding(
+                match.type,
+                match.value,
+                page_index,
+                bbox_for_span(ocr_result, match.start, match.end),
+                match.start,
+                match.end,
+            )
         )
-        counter += 1
-    # inappropriate text
+
+    # 2) Nombres en tablas/columnas (resuelve nombres partidos en dos renglones)
+    if "name" in enabled:
+        try:
+            for candidate in layout.detect(ocr_result):
+                findings.append(
+                    _sensitive_finding(
+                        "name",
+                        candidate["value"],
+                        page_index,
+                        candidate["bbox"],
+                        candidate["start"],
+                        candidate["end"],
+                        source="layout",
+                    )
+                )
+        except Exception:
+            pass
+
+    # 3) Moderacion de texto
     if opts.get("inappropriate_text", True):
         for match in detect_inappropriate_text(ocr_result.text):
             findings.append(
                 {
-                    "id": f"f{counter}",
+                    "id": "",
                     "type": match.type,
                     "label": match.label,
                     "severity": match.severity,
@@ -177,7 +297,34 @@ def _build_findings(ocr_result, page_index: int, start_id: int = 0, options: Opt
                     "category": "moderation",
                 }
             )
-            counter += 1
+
+    # 4) Escaneo con IA (DeepAI) sobre el texto completo de la pagina
+    if opts.get("ai_scan", True) and enabled and ai.available():
+        try:
+            for type_value, value in ai.detect_values(ocr_result.text, enabled):
+                if type_value not in enabled:
+                    continue
+                locations = ai.locate(ocr_result, value)
+                if not locations and not getattr(ocr_result, "words", None):
+                    locations = _locate_in_text(ocr_result.text, value)
+                for bbox, start, end in locations:
+                    findings.append(
+                        _sensitive_finding(
+                            type_value,
+                            value,
+                            page_index,
+                            bbox,
+                            start,
+                            end,
+                            source="ai",
+                        )
+                    )
+        except Exception:
+            pass
+
+    findings = _dedupe_names(findings)
+    for offset, finding in enumerate(findings):
+        finding["id"] = f"f{start_id + offset}"
     return findings
 
 

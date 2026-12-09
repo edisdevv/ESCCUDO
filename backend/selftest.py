@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 from pathlib import Path
+
+# El selftest valida la deteccion local de forma determinista (sin red).
+os.environ["ESCCUDO_AI"] = "0"
 
 import pymupdf as fitz
 from PIL import Image, ImageDraw, ImageFont, ImageStat
@@ -54,6 +58,33 @@ def make_sample_image() -> bytes:
     return buffer.getvalue()
 
 
+TABLE_NAMES = [
+    "Camila Andrea Rojas Fuentes",
+    "Matías Ignacio Soto Barrientos",
+    "Valentina Paz Muñoz Cárdenas",
+    "Sebastián Alonso Pérez Tapia",
+]
+
+
+def make_table_pdf() -> bytes:
+    """PDF tipo tabla: cada nombre ocupa dos renglones (nombre + apellido)."""
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((60, 80), "Registro de clientes", fontsize=16)
+    y = 120
+    for index, full_name in enumerate(TABLE_NAMES):
+        parts = full_name.split()
+        first_line = " ".join(parts[:-1])
+        last_line = parts[-1]
+        page.insert_text((60, y), first_line, fontsize=12)
+        page.insert_text((60, y + 18), last_line, fontsize=12)
+        page.insert_text((260, y), f"12.345.67{index}-5", fontsize=12)
+        y += 54
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
 def make_text_pdf() -> bytes:
     doc = fitz.open()
     page = doc.new_page()
@@ -102,6 +133,27 @@ def main() -> int:
         print("  FALLO: quedaron datos sin censurar")
         return 1
 
+    print("\n== 2b) Tabla: nombres partidos en dos renglones ==")
+    table_bytes = make_table_pdf()
+    (out_dir / "tabla.pdf").write_bytes(table_bytes)
+    table_scan = pipeline.scan_pdf(table_bytes, "tabla.pdf")
+    table_names = [f["value"] for f in table_scan["findings"] if f["type"] == "name"]
+    for expected_name in TABLE_NAMES:
+        found = expected_name in table_names
+        print(f"  - {expected_name}: {'OK' if found else 'FALTA'}")
+    missing_names = [n for n in TABLE_NAMES if n not in table_names]
+    table_ids = [f["id"] for f in table_scan["findings"]]
+    table_result = pipeline.redact(table_scan["document_id"], table_ids, "black")
+    (out_dir / "tabla_censurada.pdf").write_bytes(table_result["bytes"])
+    table_check = fitz.open(stream=table_result["bytes"], filetype="pdf")
+    table_remaining = "\n".join(page.get_text() for page in table_check)
+    table_check.close()
+    leftovers = [n for n in TABLE_NAMES if n in table_remaining]
+    if missing_names or leftovers:
+        print(f"  FALLO: nombres no detectados={missing_names} sin censurar={leftovers}")
+    else:
+        print("  -> todos los nombres detectados y censurados")
+
     print("\n== 3) Imagen: OCR + scan + redacción ==")
     image_bytes = make_sample_image()
     (out_dir / "entrada.png").write_bytes(image_bytes)
@@ -144,7 +196,7 @@ def main() -> int:
     print(f"  texto restante: {remaining.strip()!r}")
     print("  ->", "FALLO: aun hay datos" if leak else "PDF REALMENTE REDACTADO")
 
-    ok = all_dark and not leak
+    ok = all_dark and not leak and not missing_names and not leftovers
     print("\n" + ("OK: prueba completada." if ok else "REVISAR: alguna sección falló."))
     return 0 if ok else 1
 

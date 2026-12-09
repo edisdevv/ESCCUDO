@@ -1,25 +1,45 @@
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import config, pipeline, security
+from . import ai, config, local_ai, pipeline, security
+
+_LOCAL_PROVIDERS = {"auto", "local", "llama", "llama.cpp", "llamacpp"}
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     pipeline.cleanup_storage()
-    yield
+    if config.AI_ENABLED and config.AI_PROVIDER in _LOCAL_PROVIDERS:
+        try:
+            await asyncio.to_thread(local_ai.start)
+        except Exception:
+            pass
+    try:
+        yield
+    finally:
+        local_ai.stop()
 
 
 app = FastAPI(
     title="ESCCUDO",
     description="Detecta y censura datos sensibles localmente",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=config.CORS_ORIGINS,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["Content-Disposition"],
 )
 
 
@@ -31,6 +51,10 @@ def health() -> dict:
         "tessdata": config.TESSDATA_DIR,
         "ocr_lang": config.OCR_LANG,
         "max_mb": config.MAX_UPLOAD_MB,
+        "ai_enabled": ai.available(),
+        "ai_provider": ai.provider(),
+        "ai_model": ai.model_name(),
+        "ai_local": local_ai.status(),
     }
 
 

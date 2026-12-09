@@ -3,6 +3,8 @@
 
   const state = { mode: "file", file: null, textFile: null, phishFile: null, scan: null, selected: new Set(), filter: "all", page: 0 };
   const $ = (id) => document.getElementById(id);
+  const API_BASE = String(window.ESCCUDO_API_BASE || "").replace(/\/+$/, "");
+  const apiUrl = (path) => API_BASE + path;
   const el = {
     tabs: Array.from(document.querySelectorAll(".tab")),
     panelFile: $("panel-file"), panelText: $("panel-text"), panelPhishing: $("panel-phishing"), dropzone: $("dropzone"),
@@ -158,7 +160,7 @@
     el.scanBtn.disabled = true;
     setStatus("Escaneando... esto puede tardar unos segundos.", "busy");
     try {
-      const res = await fetch("/api/scan", { method: "POST", body });
+      const res = await fetch(apiUrl("/api/scan"), { method: "POST", body });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Error al escanear.");
       state.scan = data; state.filter = "all"; state.page = 0; state.selected = new Set((data.findings || []).map(function(f){ return f.id; })); renderResults(); setStatus("");
@@ -176,7 +178,7 @@
     el.scanBtn.disabled = true;
     setStatus("Analizando seguridad...", "busy");
     try {
-      const res = await fetch("/api/phishing", { method: "POST", body });
+      const res = await fetch(apiUrl("/api/phishing"), { method: "POST", body });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Error al analizar.");
       renderPhishing(data);
@@ -273,7 +275,7 @@
 
       const wrap = document.createElement("div"); wrap.className = "page-wrap";
       const img = document.createElement("img"); img.className = "preview-img";
-      img.src = "/api/doc/" + encodeURIComponent(data.document_id) + "/page/" + idx; img.alt = "Documento cargado";
+      img.src = apiUrl("/api/doc/" + encodeURIComponent(data.document_id) + "/page/" + idx); img.alt = "Documento cargado";
       wrap.appendChild(img);
       (data.findings || []).filter(function(f){ return f.page === idx && f.bbox; }).forEach(function(f){
         const b = f.bbox;
@@ -350,7 +352,7 @@
     fd.append("style", el.styleSelect.value);
     el.downloadBtn.disabled = true; setStatus("Generando archivo censurado...", "busy");
     try {
-      const res = await fetch("/api/redact", { method: "POST", body: fd });
+      const res = await fetch(apiUrl("/api/redact"), { method: "POST", body: fd });
       if (!res.ok) { let msg = "Error al generar el archivo."; try { const j = await res.json(); msg = j.detail || msg; } catch (_) {} throw new Error(msg); }
       const blob = await res.blob(); const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -361,6 +363,30 @@
     finally { updateCount(); }
   });
 
-  fetch("/api/health").then(function(r){ return r.json(); }).then(function(h){ if (h && h.max_mb) { el.maxmb.textContent = h.max_mb; if (el.maxmb2) el.maxmb2.textContent = h.max_mb; } }).catch(function(){});
+  fetch(apiUrl("/api/health")).then(function(r){ return r.json(); }).then(function(h){
+    if (h && h.max_mb) { el.maxmb.textContent = h.max_mb; if (el.maxmb2) el.maxmb2.textContent = h.max_mb; }
+    var aiOpt = document.querySelector('[data-opt="ai_scan"]');
+    if (h && aiOpt) {
+      var aiLabel = aiOpt.closest('.opt');
+      var aiText = aiLabel ? aiLabel.querySelector('.opt-label') : null;
+      if (h.ai_enabled === false) {
+        aiOpt.checked = false;
+        if (aiText) aiText.textContent = 'Escaneo con IA (no disponible)';
+        if (aiLabel) aiLabel.title = 'La IA no esta disponible en este momento.';
+      } else if (h.ai_provider === 'local') {
+        if (aiText) aiText.textContent = 'Escaneo con IA local';
+        if (aiLabel) aiLabel.title = 'IA local incluida (' + (h.ai_model || 'modelo local') + '). No requiere configuracion.';
+      } else if (h.ai_provider === 'deepai') {
+        if (aiText) aiText.textContent = 'Escaneo con IA (nube)';
+        if (aiLabel) aiLabel.title = 'Usando DeepAI en la nube.';
+      }
+    }
+  }).catch(function(){});
+  if (API_BASE) {
+    const localLabel = $("localLabel");
+    if (localLabel) localLabel.textContent = "Servidor privado";
+    const heroLead = $("heroLead");
+    if (heroLead) heroLead.textContent = "Escanea imagenes, PDFs o conversaciones y oculta datos personales y contenido inapropiado. El procesamiento ocurre en el servidor de ESCCUDO, sin servicios de IA de terceros.";
+  }
   syncModeUI();
 })();

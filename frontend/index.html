@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#0a0a0a" />
     <title>ESCCUDO - Protege lo que compartes</title>
-    <link rel="stylesheet" href="styles.css?v=18" />
+    <link rel="stylesheet" href="styles.css?v=20" />
   </head>
   <body>
     <div class="app-bg"></div>
@@ -17,7 +17,7 @@
         <span class="brand-name">ESCCUDO</span>
       </div>
       <div class="topbar-right">
-        <span class="pill-local"><span class="dot"></span>100% local</span>
+        <span class="pill-local"><span class="dot"></span><span id="localLabel">100% local</span></span>
       </div>
     </header>
 
@@ -25,7 +25,7 @@
       <section class="hero">
         <p class="eyebrow">Proteccion antes de compartir</p>
         <h1>Censura lo sensible. <span class="accent">Manten el control.</span></h1>
-        <p class="lead">
+        <p class="lead" id="heroLead">
           Escanea imagenes, PDFs o conversaciones y oculta datos personales y contenido inapropiado.
           Todo se procesa en tu equipo: nada sale de tu dispositivo.
         </p>
@@ -60,6 +60,7 @@
             <label class="opt"><input type="checkbox" data-opt="secret" checked /><span class="opt-label">Claves y contrasenas</span></label>
             <label class="opt"><input type="checkbox" data-opt="inappropriate_text" checked /><span class="opt-label">Palabras inapropiadas</span></label>
             <label class="opt"><input type="checkbox" data-opt="inappropriate_image" checked /><span class="opt-label">Imagenes inapropiadas</span></label>
+            <label class="opt opt-ai"><input type="checkbox" data-opt="ai_scan" checked /><span class="opt-label">Escaneo con IA local</span></label>
           </div>
 
           <div class="divider"></div>
@@ -266,6 +267,7 @@
       </footer>
     </main>
 
-    <script src="app.js?v=18"></script>
+    <script src="config.js?v=1"></script>
+    <script src="app.js?v=21"></script>
   </body>
 </html>

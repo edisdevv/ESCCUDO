@@ -143,6 +143,13 @@ STREET_RE = re.compile(
     r"[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{2,25}(?:[ \t]+[A-Za-zÁÉÍÓÚÑÜáéíóúñü.]{1,20}){0,4}[ \t]+\d{1,5})"
 )
 
+_NAME_HEADER_WORDS = {
+    "nombre", "completo", "nombres", "rut", "telefono", "teléfono", "correo",
+    "correos", "direccion", "dirección", "usuario", "usuarios", "contrasena",
+    "contraseña", "password", "titular", "vence", "cvv", "cuenta", "monto",
+    "fecha", "datos", "bancarios", "credenciales", "torre", "oficina", "anexo",
+}
+
 SECRET_LABEL_RE = re.compile(
     r"(?i:(?:password|pass|contrase(?:n|ñ)a|clave|token|api[\s_-]?key|secret|secreto|pwd))\s*[:=][ \t]*([^\s,;]{4,64})"
 )
@@ -247,12 +254,17 @@ def _detect_phone(text: str) -> list[RawMatch]:
     return found
 
 
+def _looks_like_name_header(value: str) -> bool:
+    tokens = [t.strip(",.;:()").lower() for t in value.split() if t.strip(",.;:()")]
+    return bool(tokens) and all(token in _NAME_HEADER_WORDS for token in tokens)
+
+
 def _detect_names(text: str) -> list[RawMatch]:
     found: list[RawMatch] = []
     for pattern in (NAME_LABEL_RE, TITLE_RE):
         for match in pattern.finditer(text):
             value = match.group(1).strip()
-            if value:
+            if value and not _looks_like_name_header(value):
                 found.append(RawMatch("name", value, match.start(1), match.end(1)))
     return found
 
